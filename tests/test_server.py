@@ -63,6 +63,13 @@ class Real(unittest.IsolatedAsyncioTestCase):
         await p.game_started(appid, name, steam); c.play(minutes); out = await p.game_stopped(appid); await self.settle(p); return out
     def fresh(self): p = plugin(self.home); p.tracker.clock = Clock(); return p
 
+    async def test_an_update_through_decky_keeps_the_connection(self):
+        s = self.server(password="hunter22"); p = self.fresh(); await self.ok(p.connect(s.url, "hunter22", "")); await self.ok(p.set_feature("ask_first", False))
+        await p._unload()  # (what Decky does: stop, uninstall if there is such a step, then the new version starts)
+        if hasattr(p, "_uninstall"): await p._uninstall()
+        q = self.fresh(); self.assertEqual(q.client.url, s.url); self.assertFalse(q.features["ask_first"])
+        self.assertTrue((await q.read("timer"))["ok"])
+
     async def test_password_and_key(self):
         s = self.server(password="hunter22"); p = self.fresh()
         self.assertEqual((await p.connect(s.url, "", ""))["code"], "needs_password")

@@ -28,8 +28,10 @@ Each of these has its own switch, and works the moment you flip it.
 ## Install
 
 1. Decky settings, General: turn on Developer mode.
-2. Decky settings, Developer: Install plugin from ZIP file, and pick `vestigo-decky.zip`.
+2. Decky settings, Developer, Install Plugin from URL: type `github.com/cmgfender/vestigo-decky/raw/main/vestigo.zip` and press Install.
 3. Open Vestigo in the quick menu and connect your server. It looks for one on your network; you can also type the address.
+
+To update, install from the same address again. Your switches and your connection stay.
 
 With a password on the server, type it once: the plugin makes itself a key and does not keep the password. On a server with several people, make an API key in Vestigo's settings instead.
 
@@ -44,11 +46,11 @@ With a password on the server, type it once: the plugin makes itself a key and d
 - With your Steam account in Vestigo, the plugin never logs a Steam game, whatever the switch says and also when you link the account later: Steam's own numbers count. With live presence on it doesn't ask for a sync either, because your server does that by itself after a game.
 - A non-Steam game that something else already told Vestigo about at the same time (a timer, a linked console account) is not logged again. If a console account tells of it later, within two days, the plugin takes its own entry back. It never changes or removes anything it did not add.
 - Pausing freezes the whole game. Online games will disconnect.
-- Uninstalling takes the device's key back from the server when it can be reached.
+- Removing the plugin keeps its settings and connection, because Decky also removes it to update it. To take the device's key back from your server, press Disconnect first.
 
 ## Work on it
 
-`npm ci`, then `npm run package` makes `out/vestigo-decky.zip`.
+`npm ci`, then `npm run package` makes `out/vestigo-decky.zip`. Copy it to `vestigo.zip`, the file people install, for a release.
 
 - `python3 tests/test_unit.py`: the background part by itself.
 - `python3 tests/test_background.py`: what it does while nobody looks, and when the server goes away.

@@ -96,8 +96,8 @@ class Plugin:
         for t in list(self.tasks):
             t.cancel()
 
-    async def _uninstall(self):
-        await self._forget_key()
+    # (no _uninstall: Decky removes a plugin to update it and does not say which of the two it is.
+    # Handing the key back there would disconnect the device at every update. "Disconnect" does it.)
 
     def keep(self, work):
         t = asyncio.get_running_loop().create_task(work)

@@ -15,7 +15,7 @@ import { Said, standsAlone } from './Said';
 import { PlayRow, useNext, Waiting } from './plays';
 
 export const go = (path: string) => { Navigation.CloseSideMenus(); Navigation.Navigate(path); };
-const row = { padding: '8px 10px', width: '100%', minWidth: 0 } as const;
+const row = { padding: '8px 10px', width: '100%', minWidth: 0, boxSizing: 'border-box' } as const;
 
 /** Seconds that go on counting between two looks at the background part. */
 function useSeconds(from: number, on: boolean) {
@@ -134,10 +134,10 @@ export function QuickMenu() {
   if (!state) return null;
   const f = state.features;
   const waits = state.plays.some((p) => p.state !== 'sent');
-  return <>
+  return <div style={{ color: '#fff' }}>
     {!state.server && <PanelSection title="Start here"><PanelSectionRow><Muted>Connect your Vestigo server to see your time on every platform on each game's page.</Muted></PanelSectionRow>
       <PanelSectionRow><ButtonItem layout="below" onClick={() => go('/vestigo/server')}>Connect Vestigo</ButtonItem></PanelSectionRow></PanelSection>}
-    {state.refused && <PanelSection title="Not connected"><PanelSectionRow><Muted>Your server no longer takes this Deck's key.</Muted></PanelSectionRow>
+    {state.refused && <PanelSection title="Not connected"><PanelSectionRow><Muted>Your server no longer takes this device's key.</Muted></PanelSectionRow>
       <PanelSectionRow><ButtonItem layout="below" onClick={() => go('/vestigo/server')}>Connect again</ButtonItem></PanelSectionRow></PanelSection>}
     {state.server && !state.refused && state.online === false && <PanelSection><PanelSectionRow><Muted style={{ color: '#ffd9a8' }}>Vestigo can't be reached right now. This is what it said last. What you play is kept and sent later.</Muted></PanelSectionRow></PanelSection>}
     {state.saving && <PanelSection><PanelSectionRow><Muted style={{ color: '#b9f0c4' }}>Battery saver is on until you plug in.</Muted></PanelSectionRow></PanelSection>}
@@ -157,5 +157,5 @@ export function QuickMenu() {
         <DialogButton style={{ ...row, flex: 1 }} onClick={() => go('/vestigo/switches')}><span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}><FaSlidersH />Switches</span></DialogButton>
       </Focusable></PanelSectionRow>
     </PanelSection>
-  </>;
+  </div>;
 }

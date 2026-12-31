@@ -71,7 +71,7 @@ class Real(unittest.IsolatedAsyncioTestCase):
         self.assertTrue((await self.ok(p.connect(s.url, "hunter22", "")))["writes"])
         self.assertNotIn("hunter22", open(self.home + "/s/settings.json").read())
         self.assertEqual(os.stat(self.home + "/s/settings.json").st_mode & 0o777, 0o600)
-        names = [t["name"] for t in p.client.get("/tokens")]; self.assertEqual(names, ["Steam Deck"])
+        names = [t["name"] for t in p.client.get("/tokens")]; self.assertEqual(names, [__import__("vestigo.device").device.name()])
         read = p.client.call("POST", "/tokens", {"name": "r", "scope": "read"})["token"]
         q = self.fresh(); self.assertFalse((await self.ok(q.connect(s.url, "", read)))["writes"])
         old = p.client.token; await self.ok(p.disconnect())

@@ -30,7 +30,8 @@ export function Heatmap({ year, days }: { year: number; days: Record<string, num
     if (d.getUTCDate() === 1) months.push({ x, name: d.toLocaleDateString(undefined, { month: 'short', timeZone: 'UTC' }) });
     return <rect key={key} x={x * 13} y={((i + lead) % 7) * 13 + 16} width={10.5} height={10.5} rx={2.5} fill={LEVELS[m ? 1 + steps.filter((s) => m > s).length : 0]} />;
   });
-  return <svg viewBox="0 0 689 108" width="100%" role="img" aria-label={`Days played in ${year}: ${most.length}`}>
+  // (in a box of its own: Steam draws an svg right inside one of its rows at the size of an icon)
+  return <div style={{ width: '100%' }}><svg viewBox="0 0 689 108" width="100%" role="img" aria-label={`Days played in ${year}: ${most.length}`}>
     {months.map((m) => <text key={m.name} x={m.x * 13} y={10} fontSize="10" fill="#a5adbd">{m.name}</text>)}{cells}
-  </svg>;
+  </svg></div>;
 }

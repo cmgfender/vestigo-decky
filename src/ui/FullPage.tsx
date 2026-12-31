@@ -47,7 +47,7 @@ function NextPage() {
     <Wait loading={false} error={error} again={again} />
     {!picks.length && !error && <Muted>{loading ? 'Looking…' : 'Nothing fits. Try another length.'}</Muted>}
     <Focusable style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>{picks.map((p) => (
-      <DialogButton key={p.game_id} style={{ padding: '10px 14px', width: '100%' }} onClick={() => openPick(p)}>
+      <DialogButton key={p.game_id} style={{ padding: '10px 14px', width: '100%', boxSizing: 'border-box' }} onClick={() => openPick(p)}>
         <PlayRow big title={p.title} cover={p.cover_url} note={p.reasons.slice(0, 2).map((r) => r.text).join('. ')} side={p.here ? 'Installed' : p.appid ? 'In your library' : 'Not on Steam'} />
       </DialogButton>))}</Focusable>
   </>;
@@ -64,8 +64,9 @@ export function FullPage() {
   const state = useVestigo();
   const waits = state?.plays.filter((p) => p.state === 'ask' || p.state === 'stuck').length ?? 0;
   // (a column of its own: the box Steam puts a page in lies on its side, and down would not move)
+  // (white is said out loud: Steam's own text is grey, and a game's name would be dimmer than the line under it)
   // (visible is said out loud: Steam drops a line between pages when none after it says so, and then marks the wrong page)
-  const page = (route: string, title: string, icon: ReactNode, content: ReactNode) => ({ route: `/vestigo/${route}`, title, icon, visible: true, content: <Safe name={title}><Focusable flow-children="column">{content}</Focusable></Safe> });
+  const page = (route: string, title: string, icon: ReactNode, content: ReactNode) => ({ route: `/vestigo/${route}`, title, icon, visible: true, content: <Safe name={title}><Focusable flow-children="column" style={{ color: '#fff' }}>{content}</Focusable></Safe> });
   return <SidebarNavigation title="Vestigo" showTitle pages={[
     page('stats', 'Stats', <FaChartBar />, <NeedServer><StatsPage /></NeedServer>),
     page('year', 'Year in review', <FaCalendarAlt />, <NeedServer><YearPage /></NeedServer>),

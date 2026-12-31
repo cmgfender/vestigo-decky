@@ -193,7 +193,7 @@ function Choose({ tile, done }: { tile: Tile; done: () => void }) {
     {error && <Muted style={{ color: '#ff8f87' }}>{error}</Muted>}
     <Focusable style={{ display: 'flex', flexDirection: 'column', gap: 6, margin: '10px 0' }}>
       {found?.slice(0, 8).map((g) => (
-        <DialogButton key={g.id} onClick={() => pick(g)} style={{ display: 'flex', alignItems: 'center', gap: 12, textAlign: 'left', padding: '6px 12px', width: '100%' }}>
+        <DialogButton key={g.id} onClick={() => pick(g)} style={{ display: 'flex', alignItems: 'center', gap: 12, textAlign: 'left', padding: '6px 12px', width: '100%', boxSizing: 'border-box' }}>
           <Cover url={g.cover_url} title={g.title} width={26} /><span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{g.title}</span><span style={{ opacity: .7, fontSize: 13 }}>{time(g.minutes)}</span>
         </DialogButton>))}
       {found && !found.length && <Muted>No game by that name in Vestigo.</Muted>}

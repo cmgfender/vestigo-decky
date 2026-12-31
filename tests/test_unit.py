@@ -1,7 +1,7 @@
 import os, sys, tempfile, unittest, struct
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "py_modules"))
-from vestigo import features, process
+from vestigo import device, features, process
 from vestigo.client import address
 from vestigo.finder import read_answer
 from vestigo.library import plain
@@ -147,6 +147,17 @@ class Small(unittest.TestCase):
     def test_bad_mdns(self):
         r = os.urandom
         for i in range(3000): read_answer(b"\0\0\x84\0" + struct.pack("!4H", 0, 3, 0, 0) + r(i % 90))
+
+
+class Device(unittest.TestCase):
+    def test_says_which_device_a_play_was_on(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "product_name")
+            for board, name in (("Jupiter\n", "Steam Deck"), ("Galileo\n", "Steam Deck"), ("Fremont\n", "Steam Machine"), ("ROG Ally\n", "SteamOS device")):
+                with open(f, "w") as out:
+                    out.write(board)
+                self.assertEqual(device.name(f), name)
+            self.assertEqual(device.name(os.path.join(d, "none")), "SteamOS device")
 
 
 if __name__ == "__main__":

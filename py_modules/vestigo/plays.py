@@ -7,21 +7,21 @@ A play is "ask" (whose game is this? you are asked once), "queued", "stuck" (the
 """
 import uuid
 
+from . import device
 from .client import Offline, Refused
 from .tracker import MINUTE
 
 KEEP_SENT = 30
 SLACK = 5 * MINUTE
 WATCH = 48 * 60 * MINUTE
-NOTE = "Played on a Steam Deck"
 
 
 class Plays:
-    def __init__(self, file, rules, library, note=NOTE):
+    def __init__(self, file, rules, library, note=None):
         self.file = file          # JsonFile: [play]
         self.rules = rules
         self.library = library
-        self.note = note
+        self.note = note or f"Played on a {device.name()}"
 
     @property
     def rows(self):

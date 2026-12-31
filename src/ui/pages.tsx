@@ -1,7 +1,7 @@
 // The wider pages: a year in review, trophies, what Vestigo noticed, your games by status, your series.
 import { DialogButton, Focusable } from '@decky/ui';
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
-import { FaMedal, FaTrophy } from 'react-icons/fa';
+import { FaMedal, FaStar, FaTrophy } from 'react-icons/fa';
 import { api, type Metal, type Milestones, type Said as Parts, type SeriesRow, type Shelf as ShelfPage, type Status, type Trophies, type YearStats } from '../lib/api';
 import { useNamed, usePage } from '../lib/store';
 import { tileFor } from '../lib/steam';
@@ -9,7 +9,7 @@ import { day, plural, STATUS, STATUS_ORDER, time } from '../lib/words';
 import { Bar, Cover, Muted, Picture, Wait } from './bits';
 import { Bars } from './charts';
 import { openGame } from './open';
-import { cap, small, Stars } from './parts';
+import { cap, small } from './parts';
 import { Said } from './Said';
 
 const cut: CSSProperties = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
@@ -124,7 +124,7 @@ export function LibraryPage() {
       <div style={{ position: 'relative' }}><div style={{ position: 'relative', aspectRatio: '2/3', borderRadius: 6, overflow: 'hidden', background: 'linear-gradient(150deg,#3a2d78,#171c28)', display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: 8, boxSizing: 'border-box', fontSize: 14, fontWeight: 700 }}>{g.title}
         <Picture url={g.cover_url} /></div>
         {STATUS[g.status].icon && status === 'all' && <span role="img" aria-label={STATUS[g.status].label} style={{ position: 'absolute', top: 5, right: 5, width: 22, height: 22, borderRadius: 6, background: STATUS[g.status].color, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11 }}>{STATUS[g.status].icon}</span>}</div>
-      <div style={{ fontSize: 13, fontWeight: 600, marginTop: 6, ...cut }}>{g.title}</div><div style={{ ...small, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, whiteSpace: 'nowrap' }}>{g.minutes ? time(g.minutes) : 'Not played'}{g.rating !== null && <Stars rating={g.rating} size={10} />}</div></Stop>)}</Focusable></div>
+      <div style={{ fontSize: 13, fontWeight: 600, marginTop: 6, ...cut }}>{g.title}</div><div style={{ ...small, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, whiteSpace: 'nowrap' }}>{g.minutes ? time(g.minutes) : 'Not played'}{g.rating !== null && <span role="img" aria-label={`${g.rating / 2} of 5 stars`} style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}><FaStar size={10} color="#fbbf24" />{g.rating / 2}</span>}</div></Stop>)}</Focusable></div>
     {!!page && page.total > ROWS && <Focusable flow-children="row" style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14 }}>
       <DialogButton style={{ width: 'auto', flex: 1 }} disabled={!first} onClick={() => turn(Math.max(0, first - ROWS))}>Back</DialogButton>
       <span style={{ ...small, minWidth: 150, textAlign: 'center' }}>{`${first + 1} to ${Math.min(page.total, first + ROWS)} of ${page.total.toLocaleString()}`}</span>

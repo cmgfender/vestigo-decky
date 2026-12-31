@@ -14,7 +14,7 @@ function Connected() {
   const state = useVestigo()!;
   const [note, setNote] = useState('');
   const [again, setAgain] = useState(false);
-  if (again || state.refused) return <><Muted style={{ marginBottom: 12, color: '#ffb4ad', fontSize: 15 }}>{state.refused ? 'Your server no longer takes this Deck\'s key. Connect again to carry on. Nothing you played is lost.' : 'Connect to another server, or again to this one.'}</Muted><Connect from={state.server!.url} done={() => setAgain(false)} /></>;
+  if (again || state.refused) return <><Muted style={{ marginBottom: 12, color: '#ffb4ad', fontSize: 15 }}>{state.refused ? 'Your server no longer takes this device\'s key. Connect again to carry on. Nothing you played is lost.' : 'Connect to another server, or again to this one.'}</Muted><Connect from={state.server!.url} done={() => setAgain(false)} /></>;
   return <>
     <Field focusable label={state.server!.url.replace(/^https?:\/\//, '')} description={`Vestigo ${state.server!.version ?? ''}${state.server!.writes ? '' : ', view only: this key can\'t change or log anything'}`}>
       <span style={{ color: state.online === false ? '#fbbf24' : '#4ade80', fontWeight: 600 }}>{state.online === false ? 'Can\'t be reached' : 'Connected'}</span>
@@ -23,7 +23,7 @@ function Connected() {
     <Focusable flow-children="row" style={{ display: 'flex', gap: 8, marginTop: 14 }}>
       <DialogButton onClick={async () => { setNote('Asking…'); const r = await api.sync(); setNote(r.ok ? 'Vestigo is reading your accounts now.' : r.error); }}>Sync all accounts</DialogButton>
       <DialogButton onClick={() => setAgain(true)}>Change server</DialogButton>
-      <DialogButton onClick={() => showModal(<ConfirmModal strTitle="Disconnect this Deck?" strDescription="Its key is taken back. Your library on the server stays as it is." strOKButtonText="Disconnect" onOK={async () => { await api.disconnect(); refresh(); }} />)}>Disconnect</DialogButton>
+      <DialogButton onClick={() => showModal(<ConfirmModal strTitle="Disconnect this device?" strDescription="Its key is taken back. Your library on the server stays as it is." strOKButtonText="Disconnect" onOK={async () => { await api.disconnect(); refresh(); }} />)}>Disconnect</DialogButton>
     </Focusable>
     {note && <Muted style={{ marginTop: 10 }}>{note}</Muted>}
   </>;
@@ -63,7 +63,7 @@ function Connect({ from = '', done }: { from?: string; done?: () => void }) {
     {found && !found.length && <Muted>None found by itself. Type the address you open Vestigo with.</Muted>}
     <div style={{ marginTop: 12 }}><TextField label="Address" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="192.168.1.20:7720" /></div>
     {need && <div style={{ marginTop: 8 }}><TextField label={need === 'key' ? 'API key' : 'Password'} bIsPassword value={secret} onChange={(e) => setSecret(e.target.value)}
-      description={need === 'key' ? 'Make one in Vestigo under Settings, API keys. It must be allowed to make changes.' : 'Used once to make a key for this Deck. The password is not kept.'} /></div>}
+      description={need === 'key' ? 'Make one in Vestigo under Settings, API keys. It must be allowed to make changes.' : 'Used once to make a key for this device. The password is not kept.'} /></div>}
     {note && <Muted style={{ margin: '10px 0', color: '#ffd9a8' }}>{note}</Muted>}
     <Focusable flow-children="row" style={{ display: 'flex', gap: 8, marginTop: 14 }}>
       <DialogButton disabled={!!busy || !url.trim() || (!!need && !secret)} onClick={() => connect()}>{busy === 'connect' ? 'Connecting…' : 'Connect'}</DialogButton>

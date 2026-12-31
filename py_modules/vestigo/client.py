@@ -7,6 +7,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from . import device
+
 AGENT = "Vestigo-Decky"
 MAX_REPLY = 32 * 1024 * 1024
 
@@ -136,7 +138,7 @@ def health(url, timeout=4):
     return out if status == 200 and isinstance(out, dict) and out.get("app") == "vestigo" else None
 
 
-def connect(url, password=None, key=None, name="Steam Deck"):
+def connect(url, password=None, key=None, name=None):
     """
     Signs in and keeps a key of the Deck's own: { url, token, token_id, version }. The password is used
     once and never stored. key: an API token made in Vestigo's Settings, used as it is.
@@ -170,7 +172,7 @@ def connect(url, password=None, key=None, name="Steam Deck"):
             raise Refused(status, said or "That password was not accepted.", "bad_password")
         cookie = (h.get("Set-Cookie") or "").split(";")[0]
         headers = {"Cookie": cookie}
-    status, _, raw = fetch(url + "/api/v1/tokens", "POST", {"name": name, "scope": "full"}, headers)
+    status, _, raw = fetch(url + "/api/v1/tokens", "POST", {"name": name or device.name(), "scope": "full"}, headers)
     try:
         made = json.loads(raw)
     except ValueError:

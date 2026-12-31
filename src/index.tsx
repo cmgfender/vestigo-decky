@@ -19,8 +19,9 @@ async function ended(tile: Tile) {
   const e = await api.stopped(tile.appid);
   if (!e || e.minutes < 1) return;
   const mark = e.before !== null && getState()?.features.celebrate ? markPassed(e.before, e.before + e.minutes) : null;
-  if (e.ask) {
-    toaster.toast({ title: `Log ${e.name}?`, body: `You played ${time(e.minutes)}. Press to answer.`, duration: 10_000, onClick: () => askToLog(tile.appid, e.name, e.minutes) });
+  const playId = e.ask_id;
+  if (e.ask && playId) {
+    toaster.toast({ title: `Log ${e.name}?`, body: `You played ${time(e.minutes)}. Press to answer.`, duration: 10_000, onClick: () => askToLog(tile.appid, e.name, e.minutes, playId) });
   } else if (mark) {
     toaster.toast({ title: `${mark} hours in ${e.name}`, body: `You passed it just now, with ${time(e.minutes)} this time.`, duration: 8000, onClick: () => openGame(tile) });
   } else if (getState()?.features.summary) {

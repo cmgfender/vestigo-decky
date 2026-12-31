@@ -3,7 +3,7 @@ import { DialogButton, Focusable, ModalRoot, Navigation, showModal, SliderField,
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
 import { FaTrophy } from 'react-icons/fa';
 import { api, type Found, type Known, type Status, type Unlock } from '../lib/api';
-import { getState, usePage, useVestigo, useLight, useSaving } from '../lib/store';
+import { usePage, useVestigo, useLight, useSaving } from '../lib/store';
 import { hero } from '../lib/art';
 import { coverApp, type Tile } from '../lib/steam';
 import { useTint } from '../lib/tint';
@@ -85,7 +85,7 @@ function Page({ tile }: { tile: Tile }) {
           {tile.appid > 0 && <DialogButton style={button} onClick={() => setChoosing(true)}>This is another game</DialogButton>}
           <DialogButton style={button} onClick={() => Navigation.NavigateToExternalWeb(`${state!.server!.url}/game/${g.id}`)}>Open in Vestigo</DialogButton>
         </Row></div>}
-        {!tile.steam && tile.appid > 0 && f?.log_other && state?.server && <Logging tile={tile} />}
+        {!tile.steam && tile.appid > 0 && f?.log_other && writes && <Logging tile={tile} />}
       </>}
     </div>
   </div>;
@@ -204,11 +204,11 @@ function Choose({ tile, done }: { tile: Tile; done: () => void }) {
 }
 
 /** "Log Hades II?" as a question over the screen, from the note after a game. */
-export function askToLog(appid: number, name: string, minutes: number) {
-  const answer = async (log: boolean) => { const r = await api.answer(appid, log); if (!r.ok) say(r.error); m.Close(); };
+export function askToLog(appid: number, name: string, minutes: number, playId: string) {
+  const answer = async (log: boolean) => { const r = await api.answer(appid, log, playId); if (!r.ok) say(r.error); m.Close(); };
   const m = showModal(<ModalRoot onCancel={() => m.Close()} closeModal={() => m.Close()}>
     <div style={{ fontSize: 22, fontWeight: 700 }}>{`Log ${name}?`}</div>
-    <Muted style={{ margin: '10px 0 16px', fontSize: 15 }}>{`You played ${time(minutes)}. Say yes once and Vestigo logs this game every time. No keeps it out.${getState()?.server ? '' : ' It waits here until a server is connected.'}`}</Muted>
+    <Muted style={{ margin: '10px 0 16px', fontSize: 15 }}>{`You played ${time(minutes)}. Say yes once and Vestigo logs this game every time. No keeps it out.`}</Muted>
     <Row><DialogButton style={button} onClick={() => answer(true)}>Yes, log it</DialogButton><DialogButton style={button} onClick={() => answer(false)}>No, never</DialogButton></Row>
   </ModalRoot>);
 }

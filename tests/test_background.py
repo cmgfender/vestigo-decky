@@ -36,6 +36,9 @@ class Server:
 def plugin(server):
     decky.DECKY_PLUGIN_SETTINGS_DIR, decky.DECKY_PLUGIN_RUNTIME_DIR = tempfile.mkdtemp(), tempfile.mkdtemp()
     p = main.Plugin()
+    if not hasattr(time, "CLOCK_BOOTTIME"):
+        # These tests never suspend. test_unit simulates sleep with two distinct clocks.
+        p.tracker.clock.boot = p.tracker.clock.awake
     p.client = p.library.client = p.pages.client = server
     said.clear()
     return p
@@ -87,10 +90,56 @@ class Alone(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await p.ask(p.pages.get, "/a", 60), a); self.assertIs(p.online, False)
         self.assertFalse(p.nudge.is_set())
 
+    async def test_late_reads_do_not_restore_data_or_errors_after_disconnect(self):
+        for failure in (None, Offline("gone"), main.Refused(401, "old key")):
+            p = plugin(Server())
+            started, finish = asyncio.Event(), asyncio.Event()
+            async def delayed(fn, *args):
+                started.set()
+                await finish.wait()
+                if failure:
+                    raise failure
+                return {"title": "Previous library"}
+            p.away_from_loop = delayed
+            request = asyncio.create_task(p.read("timer"))
+            await started.wait()
+            self.assertTrue((await p.disconnect())["ok"])
+            finish.set()
+            self.assertEqual((await request)["code"], "changed")
+            self.assertIsNone(p.online)
+            self.assertFalse(p.refused)
+
+    async def test_replacement_server_drops_during_first_library_read(self):
+        p = plugin(Server())
+        p.online = True
+        current = p.client
+        async def dropped(fn, *args):
+            if fn == main.net.connect:
+                return dict(url="http://other", token="sample", version="1.3.2", writes=True)
+            raise Offline("no answer")
+        p.away_from_loop = dropped
+        result = await p.connect("http://other", "", "sample")
+        self.assertFalse(result["ok"])
+        self.assertIs(p.client, current)
+        self.assertTrue(p.online)
+        self.assertFalse(p.refused)
+
+    async def test_connection_check_reports_recovery_without_sync_or_writes(self):
+        s = Server()
+        p = plugin(s)
+        s.down = True
+        self.assertTrue((await p.check_connection())["offline"])
+        self.assertFalse(p.online)
+        s.down = False
+        self.assertTrue((await p.check_connection())["ok"])
+        self.assertTrue(p.online)
+        self.assertEqual(s.asked, ["/games?limit=1"] * 2)
+
     async def test_only_news_is_told(self):
         s = Server([game(1)]); p = plugin(s)
         await p.read_library(); await p.read_library()
-        self.assertEqual(said, [("library",)])
+        await asyncio.sleep(0)
+        self.assertCountEqual(said, [("library",), ("online", True)])
 
     async def test_total_after_a_night_in_two_sittings(self):
         s = Server([game(1, 600, title="Celeste")]); p = plugin(s); p.library.refresh(); p.settings.data["features"] = {}

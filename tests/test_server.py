@@ -2,6 +2,7 @@
 import asyncio, importlib.util, json, logging, os, shutil, socket, subprocess, sys, tempfile, time, types, unittest, urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "py_modules"))
+from vestigo import client
 SERVER = os.environ["VESTIGO_SERVER"]
 MIN = 60_000
 os.environ["no_proxy"] = "*"
@@ -46,6 +47,30 @@ def plugin(home):
     p = m.Plugin(); p.events = d.events; return p
 
 
+class Member:
+    """A separate browser cookie jar and device for each test household member."""
+    def __init__(self, server):
+        self.url, self.jar, self.device = server.url, {}, None
+
+    def request(self, route, data=None):
+        headers = {"Cookie": "; ".join(k + "=" + v for k, v in self.jar.items()), "X-Vestigo-Household": "1"}
+        if self.device:
+            headers["X-Vestigo-Device"] = self.device
+        status, reply, raw = client.fetch(self.url + "/api/v1/" + route, "POST" if data is not None else "GET", data, headers)
+        if status != 200:
+            raise AssertionError((route, status))
+        for cookie in reply.get_all("Set-Cookie", []):
+            name, value = cookie.split(";")[0].split("=", 1)
+            self.jar[name] = value
+        result = json.loads(raw)
+        if route.startswith("household/") and result.get("device"):
+            self.device = result["device"]
+        return result
+
+    def key(self, scope="full"):
+        return self.request("tokens", {"name": "Deck", "scope": scope})["token"]
+
+
 class Real(unittest.IsolatedAsyncioTestCase):
     def setUp(self): self.home = tempfile.mkdtemp(); self.servers = []
     def tearDown(self):
@@ -70,13 +95,41 @@ class Real(unittest.IsolatedAsyncioTestCase):
         q = self.fresh(); self.assertEqual(q.client.url, s.url); self.assertFalse(q.features["ask_first"])
         self.assertTrue((await q.read("timer"))["ok"])
 
+    async def test_old_unscoped_queue_requires_confirmation_only_once(self):
+        s = self.server()
+        old = self.fresh()
+        await self.ok(old.connect(s.url, "", ""))
+        await self.ok(old.set_feature("ask_first", False))
+        s.down()
+        await self.play(old, 222, "Puzzle", 17)
+        old.settings.data.pop("legacy_profile")
+        old.settings.save()
+        os.replace(old.plays.file.path, self.home + "/r/plays.json")
+        s.up()
+        p = self.fresh()
+        await p.deliver()
+        self.assertEqual(p.client.get("/sessions")["total"], 0)
+        row = p.plays.rows[0]
+        self.assertEqual(row["state"], "stuck")
+        await self.ok(p.play_action("retry", row["id"]))
+        await self.settle(p)
+        self.assertEqual(p.client.get("/sessions")["total_minutes"], 17)
+        s.down()
+        await self.play(p, 223, "Adventure", 25)
+        s.up()
+        p = self.fresh()
+        self.assertEqual(len(p.plays.waiting()), 1)
+        await p.deliver()
+        self.assertEqual(p.client.get("/sessions")["total_minutes"], 42)
+
     async def test_password_and_key(self):
         s = self.server(password="hunter22"); p = self.fresh()
         self.assertEqual((await p.connect(s.url, "", ""))["code"], "needs_password")
         self.assertEqual((await p.connect(s.url, "wrong", ""))["code"], "bad_password")
         self.assertEqual((await p.connect("127.0.0.1:1", "", ""))["code"], "not_found")
         self.assertTrue((await self.ok(p.connect(s.url, "hunter22", "")))["writes"])
-        self.assertNotIn("hunter22", open(self.home + "/s/settings.json").read())
+        with open(self.home + "/s/settings.json", encoding="utf-8") as settings:
+            self.assertNotIn("hunter22", settings.read())
         self.assertEqual(os.stat(self.home + "/s/settings.json").st_mode & 0o777, 0o600)
         names = [t["name"] for t in p.client.get("/tokens")]; self.assertEqual(names, [__import__("vestigo.device").device.name()])
         read = p.client.call("POST", "/tokens", {"name": "r", "scope": "read"})["token"]
@@ -84,6 +137,90 @@ class Real(unittest.IsolatedAsyncioTestCase):
         old = p.client.token; await self.ok(p.disconnect())
         p.client.url, p.client.token = s.url, old
         r = await p.read("timer"); self.assertFalse(r["ok"]); self.assertTrue(p.refused)
+
+    async def test_household_switch_keeps_offline_time_history_and_choices_with_the_right_member(self):
+        s = self.server(password="test server")
+        june, sam = Member(s), Member(s)
+        june.request("auth/login", {"password": s.password})
+        june.request("household/setup", dict(household="Test house", name="June", password="Summer games", current=s.password, device="Tablet"))
+        invite = june.request("household/add", dict(name="Sam", color=1, role="Member"))
+        sam.request("household/accept", dict(token=invite["token"], password="Autumn games", device="Phone"))
+        first, second = june.key(), sam.key()
+        p = self.fresh()
+        self.assertEqual((await p.connect(s.url, "", ""))["code"], "needs_key")
+        await self.ok(p.connect(s.url, "", first))
+        await self.play(p, 201, "Skip this", 4)
+        await self.ok(p.answer_play(201, False))
+        await self.ok(p.set_feature("ask_first", False))
+        await self.play(p, 202, "Puzzle", 20)
+        s.down()
+        await self.play(p, 203, "Adventure", 31)
+        s.up()
+        before = await p.state()
+        self.assertEqual((len(before["plays"]), len(before["never"])), (2, 1))
+        self.assertEqual(len(p.plays.waiting()), 1)
+        await self.ok(p.connect(s.url, "", second))
+        await self.settle(p)
+        after = await p.state()
+        self.assertNotEqual(before["connection"], after["connection"])
+        self.assertEqual((after["plays"], after["never"], p.library.by_id), ([], [], {}))
+        self.assertEqual(sam.request("games")["total"], 0)
+        self.assertEqual(june.request("games")["total_minutes"], 20)
+        await self.ok(p.disconnect())
+        await self.play(p, 204, "Disconnected", 10)
+        self.assertEqual((await p.state())["plays"], [])
+
+        p = self.fresh()
+        await self.ok(p.connect(s.url, "", first))
+        await self.settle(p)
+        await p.deliver()
+        self.assertEqual(june.request("games")["total_minutes"], 51)
+        self.assertEqual(june.request("sessions")["total"], 2)
+        self.assertEqual((await p.state())["never"][0]["appid"], 201)
+        self.assertFalse((await p.connect(s.url, "", "invalid example"))["ok"])
+        self.assertFalse(p.refused)
+        self.assertEqual(p.client.get("/sessions")["total"], 2)
+        view = await self.ok(p.connect(s.url, "", sam.key("read")))
+        self.assertFalse(view["writes"])
+        await self.play(p, 205, "View only", 10)
+        self.assertEqual((await p.state())["plays"], [])
+        self.assertEqual(sam.request("games")["total"], 0)
+
+    async def test_late_notification_cannot_answer_for_a_different_player_of_the_same_game(self):
+        a, b = self.server(), self.server()
+        p = self.fresh()
+        await self.ok(p.connect(a.url, "", ""))
+        first = await self.play(p, 123, "Puzzle", 18)
+        await self.ok(p.connect(b.url, "", ""))
+        second = await self.play(p, 123, "Puzzle", 21)
+        for log in (True, False):
+            self.assertFalse((await p.answer_play(123, log, first["ask_id"]))["ok"])
+        self.assertEqual(p.plays.rows[0]["state"], "ask")
+        self.assertIsNone(p.plays.rule(123))
+        await self.ok(p.answer_play(123, True, second["ask_id"]))
+        await self.settle(p)
+        self.assertEqual(p.client.get("/sessions")["total_minutes"], 21)
+        self.assertFalse((await p.answer_play(123, False, second["ask_id"]))["ok"])
+
+    async def test_block_switch_mid_game_and_resume_after_a_solo_key_is_replaced(self):
+        s = self.server(password="example server")
+        p = self.fresh()
+        await self.ok(p.connect(s.url, s.password, ""))
+        await self.ok(p.set_feature("ask_first", False))
+        await p.game_started(200, "Adventure", False)
+        connection = p.connection
+        self.assertFalse((await p.connect(s.url, s.password, ""))["ok"])
+        self.assertFalse((await p.disconnect())["ok"])
+        self.assertEqual(p.connection, connection)
+        p.tracker.clock.play(12)
+        s.down()
+        await p.game_stopped(200)
+        await self.settle(p)
+        s.up()
+        await self.ok(p.connect(s.url, s.password, ""))
+        await self.settle(p)
+        self.assertEqual(p.client.get("/sessions")["total_minutes"], 12)
+        self.assertEqual(len(p.client.get("/tokens")), 1)
 
     async def test_log_ask_never(self):
         s = self.server(); p = self.fresh(); await self.ok(p.connect(s.url, "", ""))
@@ -174,6 +311,61 @@ class Real(unittest.IsolatedAsyncioTestCase):
         await self.play(p, 3_000_000_009, "Hades", 20); full = p.client.get(f"/games/{g['id']}")
         self.assertEqual(sorted((e["platform"], e["playtime_min"]) for e in full["entries"]), [("manual", 20), ("steam", 600)])
 
+    async def test_changed_game_between_selection_and_save_keeps_the_play_on_the_deck(self):
+        s = self.server()
+        p = self.fresh()
+        await self.ok(p.connect(s.url, "", ""))
+        await self.ok(p.set_feature("ask_first", False))
+        game = p.client.call("POST", "/games", {"title": "Puzzle"})
+        p.library.refresh()
+        call = p.client.call
+        def race(method, url, *args, **kwargs):
+            if (method, url) == ("POST", "/sessions"):
+                call("PATCH", f"/games/{game['id']}", {"title": "Another game"})
+            return call(method, url, *args, **kwargs)
+        p.client.call = race
+        await self.play(p, 123, "Puzzle", 19)
+        self.assertEqual(p.client.get("/sessions")["total"], 0)
+        self.assertEqual(p.plays.rows[0]["state"], "stuck")
+        self.assertEqual(p.plays.rows[0]["minutes"], 19)
+
+    async def test_late_console_sync_preserves_personal_edits_and_manually_entered_matches(self):
+        for timing in ("before play", "after play", "during cleanup"):
+            with self.subTest(timing=timing):
+                s = self.server()
+                p = self.fresh()
+                await self.ok(p.connect(s.url, "", ""))
+                await self.ok(p.set_feature("ask_first", False))
+                g = p.client.call("POST", "/games", {"title": "Halo"})
+                a = self.account(s, "xbox", enabled=0)
+                entry = self.entry(s, g["id"], a, "xbox", 30)
+                p.library.refresh()
+                start, end = p.tracker.clock.w, p.tracker.clock.w + 30 * MIN
+                note = "Played with friends"
+                if timing == "before play":
+                    p.client.call("POST", "/sessions", dict(game_id=g["id"], minutes=30, started_at=start, ended_at=end, note=note))
+                await self.play(p, 9, "Halo", 30)
+                rows = p.client.get("/sessions")["items"]
+                self.assertEqual(len(rows), 1)
+                path = f"/sessions/{rows[0]['id']}"
+                call = p.client.call
+                if timing == "after play":
+                    call("PATCH", path, {"note": note})
+                if timing == "during cleanup":
+                    def race(method, url, *args, **kwargs):
+                        if method == "DELETE":
+                            call("PATCH", path, {"note": note})
+                        return call(method, url, *args, **kwargs)
+                    p.client.call = race
+                import sqlite3
+                db = sqlite3.connect(s.db, timeout=10)
+                db.execute("insert into sessions(entry_id, source, kind, minutes, window_start, window_end, started_at, ended_at, confidence, created_at) values(?,'sync','play',30,?,?,?,?,'exact',?)", (entry, start, end, start, end, end))
+                db.commit()
+                db.close()
+                self.assertEqual(p.plays.take_back(p.client, end), 0)
+                self.assertEqual(p.client.get(path)["note"], note)
+                self.assertFalse(p.plays.watched(end))
+
     async def test_play_that_something_else_counted(self):
         s = self.server(); p = self.fresh(); await self.ok(p.connect(s.url, "", "")); await self.ok(p.set_feature("ask_first", False))
         g = p.client.call("POST", "/games", {"title": "Halo"}); a = self.account(s, "xbox", enabled=0); now = p.tracker.clock.w
@@ -193,6 +385,8 @@ class Real(unittest.IsolatedAsyncioTestCase):
         s = self.server(password="hunter22"); p = self.fresh(); await self.ok(p.connect(s.url, "hunter22", "")); await self.ok(p.set_feature("ask_first", False))
         p.client.token = "bad"; await self.play(p, 7, "Tunic", 20)
         self.assertEqual(p.plays.waiting()[0]["state"], "queued")
+        self.assertTrue(p.refused)
+        self.assertIsNot(p.online, False)
 
     async def test_every_page_and_timer(self):
         s = self.server(db=shutil.copy(os.environ["DEMO_DB"], self.home + "/demo.db") if os.environ.get("DEMO_DB") else None); p = self.fresh(); await self.ok(p.connect(s.url, "", ""))

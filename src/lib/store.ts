@@ -12,12 +12,21 @@ const subscribe = (f: () => void) => { listeners.add(f); return () => { listener
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 /** Puts the news in place, and only what is new: whoever shows the rest is not drawn again. */
 function put(next: State) {
-  if (state && state.server?.url !== next.server?.url) pages.clear(); // (another server's pages)
+  const changed = state && (state.connection !== next.connection || state.server?.url !== next.server?.url);
   if (state) {
     for (const k of Object.keys(next) as (keyof State)[]) if (same(state[k], next[k])) (next as any)[k] = state[k];
     if ((Object.keys(next) as (keyof State)[]).every((k) => state![k] === next[k])) return;
   }
   state = next;
+  if (changed) {
+    // Household members share a URL. Drop both pages and signs immediately.
+    library++;
+    pages.clear();
+    signs.clear();
+    wanted.clear();
+    for (const { tell } of shown.values()) tell.forEach((f) => f());
+    askAgain();
+  }
   tell();
 }
 
@@ -116,6 +125,7 @@ function fetchPage(key: string, read: () => Promise<Answer<any>>): Promise<strin
   const at = library;
   page.library = at;
   const coming: Promise<string | null> = read().catch(() => ({ ok: false as const, error: 'Something went wrong. Try again.' })).then((r) => {
+    if (pages.get(key) !== page) return null;
     if (page.coming === coming) page.coming = null;
     if (!r.ok) { if (page.library === at) page.library = -1; return r.error; }
     if (page.library !== at) return null; // (a newer question is out)

@@ -1,7 +1,10 @@
 import asyncio
+import hashlib
 import os
 import time
 import urllib.parse
+import uuid
+from typing import NamedTuple
 
 import decky
 
@@ -38,8 +41,6 @@ def answered(fn):
             self.away(str(err))
             return {"ok": False, "offline": True, "error": "Vestigo can't be reached right now."}
         except Refused as err:
-            if err.status == 401 and self.client.ready and err.code is None:
-                self.refused = True
             return {"ok": False, "offline": False, "error": str(err), "code": err.code}
         except ValueError as err:
             return {"ok": False, "offline": False, "error": str(err)}
@@ -50,17 +51,58 @@ def answered(fn):
     return run
 
 
+def profile(server):
+    """Opaque, local storage key. A household can have many libraries at one URL."""
+    if not server.get("url") or not server.get("token"):
+        return ""
+    # Only a solo server can issue its own device key after password sign-in.
+    # A supplied API key identifies one connection, even on the same host.
+    owner = "solo" if server.get("token_id") else "key:" + server["token"]
+    return hashlib.sha256((server["url"] + "\0" + owner).encode()).hexdigest()
+
+
+class Connection(NamedTuple):
+    client: Client
+    rules: JsonFile
+    library: Library
+    plays: Plays
+    pages: Pages
+
+
 class Plugin:
+    def _files(self, server):
+        scope = profile(server)
+        # Only the connection active at upgrade owns the pre-upgrade files.
+        # An unconnected installation must never donate its history to the next key.
+        folder = "" if scope and scope == self.legacy else os.path.join("libraries", scope or "disconnected")
+        def private(root, name, default):
+            return JsonFile(os.path.join(root, folder, name), default, private=True)
+        client = Client(server.get("url"), server.get("token"))
+        rules = private(decky.DECKY_PLUGIN_SETTINGS_DIR, "games.json", {})
+        library = Library(client, private(decky.DECKY_PLUGIN_RUNTIME_DIR, "library.json", {}), rules)
+        plays = Plays(private(decky.DECKY_PLUGIN_RUNTIME_DIR, "plays.json", []), rules, library)
+        return Connection(client, rules, library, plays, Pages(client))
+
     def __init__(self):
         settings, runtime = decky.DECKY_PLUGIN_SETTINGS_DIR, decky.DECKY_PLUGIN_RUNTIME_DIR
-        self.settings = JsonFile(os.path.join(settings, "settings.json"), {}, private=True)  # (it holds the key)
-        self.rules = JsonFile(os.path.join(settings, "games.json"), {})
+        self.settings = JsonFile(os.path.join(settings, "settings.json"), {}, private=True)
         self.now = JsonFile(os.path.join(runtime, "running.json"), {})
         server = self.settings.data.get("server") or {}
-        self.client = Client(server.get("url"), server.get("token"))
-        self.library = Library(self.client, JsonFile(os.path.join(runtime, "library.json"), {}), self.rules)
-        self.pages = Pages(self.client)
-        self.plays = Plays(JsonFile(os.path.join(runtime, "plays.json"), []), self.rules, self.library)
+        upgrading = "legacy_profile" not in self.settings.data and bool(server)
+        self.legacy = self.settings.data.setdefault("legacy_profile", profile(server))
+        self.client, self.rules, self.library, self.plays, self.pages = self._files(server)
+        if upgrading:
+            # Old files had no owner. Never replay old uploads or delete a prior
+            # session automatically based on a game ID from an unknown library.
+            for row in self.plays.rows:
+                if row.get("state") == "queued":
+                    row.update(state="stuck", error="Saved before the update. Choose Try again only if this play belongs in this library.")
+                row.pop("watch", None)
+            if self.plays.rows:
+                self.plays.file.save()
+            self.settings.save()
+        self.connection = uuid.uuid4().hex
+        self.switching = asyncio.Lock()
         self.elsewhere = Elsewhere(JsonFile(os.path.join(runtime, "elsewhere.json"), {}))
         self.tracker = Tracker(self.now.data)
         self.features = features.merged(self.settings.data.get("features"))
@@ -115,15 +157,25 @@ class Plugin:
         self.online = False
 
     async def ask(self, fn, *args):
-        if fn == self.pages.get:
-            out, reached = await self.away_from_loop(self.pages.look, *args)
-            if not reached:  # (an answer kept from before says nothing about the server now)
-                if reached is False:
-                    self.away("showing what was kept")
-                return out
-        else:
-            out = await self.away_from_loop(fn, *args)
-        if self.online is False:
+        client = self.client
+        page = fn == self.pages.get
+        try:
+            result = await self.away_from_loop(self.pages.look if page else fn, *args)
+        except (Offline, Refused) as err:
+            if client is not self.client:
+                raise Refused(0, "The library changed. Open this page again.", "changed") from None
+            if isinstance(err, Refused) and err.status == 401 and not self.refused:
+                self.refused = True
+                self.keep(decky.emit("online", False))
+            raise
+        if client is not self.client:
+            raise Refused(0, "The library changed. Open this page again.", "changed")
+        out, reached = result if page else (result, True)
+        if not reached:
+            if reached is False:
+                self.away("showing what was kept")
+            return out
+        if self.online is not True or self.refused:
             self.keep(decky.emit("online", True))
             if self.plays.waiting():
                 self.nudge.set()  # (back in reach: what waited goes now)
@@ -179,8 +231,9 @@ class Plugin:
                     await self.deliver()
                     # (never while you play: the whole list can wait, the game can't)
                     if self.library.age > (SAVING["library"] if self.saving else LIBRARY_SECONDS) and not self.tracker.games:
-                        if self.plays.watched(self.tracker.clock.wall()) and await self.ask(self.plays.take_back, self.client, self.tracker.clock.wall()):
-                            self.pages.clear()
+                        async with self.sending:
+                            if self._writes() and self.plays.watched(self.tracker.clock.wall()) and await self.ask(self.plays.take_back, self.client, self.tracker.clock.wall()):
+                                self.pages.clear()
                         await self.read_library()
                     if self.features["limit"] and self.tracker.games:
                         self.today_minutes = (await self.ask(self.pages.get, "/glance", 600))["today"]["minutes"]
@@ -189,7 +242,6 @@ class Plugin:
                 self.away(str(err))
             except Refused as err:
                 away = True
-                self.refused = err.status == 401
                 decky.logger.warning("The server said no: %s", err)
             except Exception:
                 decky.logger.exception("Sending failed")
@@ -199,16 +251,24 @@ class Plugin:
             except asyncio.TimeoutError:
                 pass
 
+    def _writes(self):
+        return self.client.ready and (self.settings.data.get("server") or {}).get("writes", True)
+
     async def deliver(self):
-        if not self.plays.waiting():
+        client = self.client
+        if not self._writes() or not self.plays.waiting():
             return []
         async with self.sending:
-            sent = await self.ask(self.plays.send, self.client)
+            if client is not self.client:
+                return []
+            sent = await self.ask(self.plays.send, client)
         if sent:
             self.pages.clear()
             for gid in {p["game_id"] for p in sent}:
                 try:
-                    await self.away_from_loop(self.library.learn, await self.ask(self.client.get, f"/games/{gid}?sessions=1"))
+                    if client is not self.client:
+                        return []
+                    await self.away_from_loop(self.library.learn, await self.ask(client.get, f"/games/{gid}?sessions=1"))
                 except (Offline, Refused):
                     pass
             await decky.emit("plays")
@@ -217,6 +277,8 @@ class Plugin:
 
     def finish(self, sittings):
         """Sittings that ended: which of them Vestigo should hear about."""
+        if not self._writes():
+            return []
         kept = []
         for s in sittings:
             if s["steam"]:
@@ -235,8 +297,12 @@ class Plugin:
         if self.client.ready and any(p["state"] == "queued" for p in kept):
             try:
                 await self.deliver()
-            except (Offline, Refused) as err:
+            except Offline as err:
                 self.away(str(err))
+            except Refused:
+                # ask() has already signalled a rejected key. Other rejections
+                # (for instance a rate limit) do not mean the Deck is offline.
+                pass
 
     async def remind(self):
         for key, g in list(self.tracker.games.items()):
@@ -280,13 +346,14 @@ class Plugin:
         kept = self.finish(sittings)
         if not g:
             return None
-        if g["steam"] and self.features["sync_after"] and self.client.ready and played >= 60_000:
-            self.keep(self._sync_steam())
+        if g["steam"] and self.features["sync_after"] and self._writes() and played >= 60_000:
+            self.keep(self._sync_steam(self.client))
         found = self.library.match(appid, g["name"], g["steam"])
         had = g.get("had")
         if had is None and found:
             had = max(0, found["minutes"] - (0 if g["steam"] else round(g["before"] / 60_000)))
         return {"minutes": round(played / 60_000), "name": g["name"], "ask": any(p["state"] == "ask" for p in kept),
+                "ask_id": next((p["id"] for p in kept if p["state"] == "ask"), None),
                 "logged": any(p["state"] != "ask" for p in kept), "before": had, "game_id": found and found["id"]}
 
     async def games_running(self, games):
@@ -296,9 +363,11 @@ class Plugin:
             self._start(g["appid"], g["name"], g["steam"])
         self.write_down()
 
-    async def _sync_steam(self):
+    async def _sync_steam(self, client):
         # Steam counts a game's time when it closes, and takes a moment over it
         await asyncio.sleep(STEAM_SECONDS)
+        if client is not self.client:
+            return
         try:
             for a in await self.ask(self.client.get, "/accounts"):
                 if a["platform"] != "steam" or not a["enabled"]:
@@ -307,6 +376,8 @@ class Plugin:
                     # with live presence the server sees the game end and reads Steam by itself, five minutes later.
                     # Asking sooner could read a total that is still catching up, and cut the session in two
                     await asyncio.sleep(LIVE_SECONDS)
+                    if client is not self.client:
+                        return
                 else:
                     await self.ask(self.client.call, "POST", f"/accounts/{a['id']}/sync?wait=true", {}, 180)
             self.pages.clear()
@@ -321,7 +392,7 @@ class Plugin:
         server = self.settings.data.get("server") or {}
         rows = [{**p, "title": p.get("title") or p["name"]} for p in self.plays.rows]
         return {
-            "version": decky.DECKY_PLUGIN_VERSION,
+            "version": decky.DECKY_PLUGIN_VERSION, "connection": self.connection,
             "server": server.get("url") and {"url": server["url"], "version": server.get("version"), "writes": server.get("writes", True)},
             "online": self.online, "refused": self.refused,
             "features": self.features, "saving": self.saving,
@@ -365,45 +436,81 @@ class Plugin:
     async def find_servers(self):
         return await self.away_from_loop(finder.find)
 
+    def _activate(self, server, files):
+        old = self.settings.data.pop("server", None)
+        if server:
+            self.settings.data["server"] = server
+        try:
+            self.settings.save()
+        except Exception:
+            self.settings.data.pop("server", None)
+            if old:
+                self.settings.data["server"] = old
+            raise
+        self.client, self.rules, self.library, self.plays, self.pages = files
+        self.connection = uuid.uuid4().hex
+        self.today_minutes = self.limit_told = None
+        self.online, self.refused = (True if server else None), False
+        return old
+
+    async def _retire(self, server):
+        # Only keys made by this plugin belong to it. Never revoke a supplied key.
+        if not server or not server.get("token_id"):
+            return
+        try:
+            await self.away_from_loop(Client(server["url"], server["token"]).call, "DELETE", f"/tokens/{server['token_id']}")
+        except (Offline, Refused):
+            decky.logger.warning("Could not retire the old device key. Remove it in Vestigo settings.")
+
+    def _can_switch(self):
+        if self.tracker.games:
+            raise ValueError("Close the running game first so its playtime stays in the right library.")
+
     @answered
     async def connect(self, url, password, key):
-        try:
-            made = await self.away_from_loop(net.connect, url, password or None, key or None)
-        except Offline as err:
-            raise Refused(0, "The server stopped answering. Try again.", "not_found") from err
-        if made["url"] != (self.settings.data.get("server") or {}).get("url"):
-            self.library.forget()  # another server's games
-            for r in self.rules.data.values():
-                r.pop("game", None)
-            self.rules.save()
-        self.settings.data["server"] = made
-        self.settings.save()
-        self.client.url, self.client.token = made["url"], made["token"]
-        self.pages.forget()
-        try:
-            await self.ask(self.library.refresh)
-        finally:
-            await decky.emit("library")  # (connected all the same: the list comes with the next look)
-        self.keep(self._soon(self.plays.waiting()))
-        return {"url": made["url"], "version": made["version"], "writes": made["writes"], "games": len(self.library.by_id)}
-
-    async def _forget_key(self):
-        server = self.settings.data.pop("server", None)
-        self.settings.save()
-        if server and server.get("token_id"):
+        async with self.switching:
+            self._can_switch()
             try:
-                await self.away_from_loop(Client(server["url"], server["token"]).call, "DELETE", f"/tokens/{server['token_id']}")
-            except (Offline, Refused):
-                pass
-        self.client.url = self.client.token = None
+                made = await self.away_from_loop(net.connect, url, password or None, key or None)
+            except Offline as err:
+                raise Refused(0, "The server stopped answering. Try again.", "not_found") from err
+            try:
+                # A delivery that started on the previous library must finish on it.
+                async with self.sending:
+                    files = self._files(made)
+                    try:
+                        await self.away_from_loop(files.library.refresh)
+                    except Offline as err:
+                        raise Refused(0, "Couldn’t load this library. Check the connection and try again.", "not_found") from err
+                    self._can_switch()
+                    if profile(made) == profile(self.settings.data.get("server") or {}):
+                        # A short game or a user decision could finish during refresh.
+                        files.library.rules = self.rules
+                        files = files._replace(rules=self.rules, plays=Plays(self.plays.file, self.rules, files.library))
+                    old = self._activate(made, files)
+            except BaseException:
+                await self._retire(made)
+                raise
+            await decky.emit("library")
+            self.keep(self._soon(self.plays.waiting()))
+            if old and old.get("token") != made["token"]:
+                await self._retire(old)
+            return {"url": made["url"], "version": made["version"], "writes": made["writes"], "games": len(self.library.by_id)}
+
+    @answered
+    async def check_connection(self):
+        if not self.client.ready:
+            raise ValueError("Connect Vestigo first.")
+        await self.ask(self.client.get, "/games?limit=1")
 
     @answered
     async def disconnect(self):
-        await self._forget_key()
-        self.library.forget()
-        self.pages.forget()
-        self.online, self.refused = None, False
-        await decky.emit("library")
+        async with self.switching:
+            async with self.sending:
+                self._can_switch()
+                old = self._activate({}, self._files({}))
+            await decky.emit("library")
+            await self._retire(old)
 
     # ---------- games ----------
     async def statuses(self, tiles):
@@ -556,7 +663,10 @@ class Plugin:
 
     # ---------- plays ----------
     @answered
-    async def answer_play(self, appid, log):
+    async def answer_play(self, appid, log, play_id=None):
+        # A Steam notification can outlive a switch, even for the very same game.
+        if play_id is not None and not any(p["id"] == play_id and p["appid"] == int(appid) and p["state"] == "ask" for p in self.plays.rows):
+            raise ValueError("This question has expired. Open Plays for the current library.")
         name = next((p["name"] for p in self.plays.rows if p["appid"] == int(appid)), None)
         self.plays.answer(appid, log)
         if name:

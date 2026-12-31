@@ -23,7 +23,7 @@ export function Waiting() {
     {[...ask].map(([appid, list]) => <div key={appid}>
       <div style={{ fontWeight: 600 }}>{`Log ${list[0].name}?`}</div>
       <Muted style={{ marginBottom: 6 }}>{`${time(list.reduce((n, p) => n + p.minutes, 0))} played. You are asked once per game.`}</Muted>
-      <Focusable flow-children="row" style={{ display: 'flex', gap: 8 }}><DialogButton style={half} onClick={() => run(api.answer(appid, true))}>Yes, log it</DialogButton><DialogButton style={half} onClick={() => run(api.answer(appid, false))}>Never</DialogButton></Focusable>
+      <Focusable flow-children="row" style={{ display: 'flex', gap: 8 }}><DialogButton style={half} onClick={() => run(api.answer(appid, true, list[0].id))}>Yes, log it</DialogButton><DialogButton style={half} onClick={() => run(api.answer(appid, false, list[0].id))}>Never</DialogButton></Focusable>
     </div>)}
     {stuck.map((p) => <div key={p.id}>
       <div style={{ fontWeight: 600 }}>{`${p.title}, ${time(p.minutes)}`}</div><Muted style={{ marginBottom: 6 }}>{`Not logged: ${p.error ?? 'the server said no.'}`}</Muted>

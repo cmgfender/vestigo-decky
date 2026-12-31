@@ -5,6 +5,7 @@ an answer lost on the way never counts a sitting twice.
 
 A play is "ask" (whose game is this? you are asked once), "queued", "stuck" (the server said no), or "sent".
 """
+import urllib.parse
 import uuid
 
 from . import device
@@ -116,13 +117,23 @@ class Plays:
         """A console account may tell of the same play hours later. Then ours goes, and only ours. Returns how many."""
         gone = 0
         for p in self.watched(now):
-            rows = self._sessions(client, p["game_id"])
-            mine = self.own(rows, p)
-            if mine and mine["id"] == p.get("session_id") and self.counted(rows, p):
-                client.call("DELETE", f"/sessions/{mine['id']}")
-                gone += 1
-            elif mine:
-                continue
+            # Only a successful POST gives us the original version. A manual
+            # match, even at the exact same time, is never proof of ownership.
+            version = p.get("sent_version")
+            if version:
+                rows = self._sessions(client, p["game_id"])
+                mine = self.own(rows, p)
+                if mine and mine["id"] == p.get("session_id"):
+                    if not self.counted(rows, p):
+                        continue
+                    try:
+                        client.call("DELETE", f"/sessions/{mine['id']}?if_version={urllib.parse.quote(version, safe='')}")
+                    except Refused as err:
+                        if err.status not in (404, 409):
+                            raise
+                        # Edited, replaced or already gone. Leave it alone.
+                    else:
+                        gone += 1
             p["watch"] = False
             self.file.save()
         return gone
@@ -136,6 +147,7 @@ class Plays:
                 game = self.library.resolve(p["appid"], p["name"])
                 rows = self._sessions(client, game["id"])
                 there = self.own(rows, p) or self.counted(rows, p)
+                sent_version = None
                 if not there:
                     clock = client.get("/health").get("time") or 0
                     if clock and p["end"] > clock + 4 * MINUTE:
@@ -143,7 +155,9 @@ class Plays:
                         p["error"] = "Waiting: this device's clock is ahead of the server's."
                         continue
                     there = client.call("POST", "/sessions", {
-                        "game_id": game["id"], "minutes": p["minutes"], "started_at": p["start"], "ended_at": p["end"], "note": self.note})
+                        "game_id": game["id"], "expected_game": {"title": game["title"], "created_at": game["created_at"]},
+                        "minutes": p["minutes"], "started_at": p["start"], "ended_at": p["end"], "note": self.note})
+                    sent_version = there.get("version")
             except Refused as err:
                 if err.status in (401, 403, 429) or err.status >= 500:
                     raise  # (the key, or the server's day: not this play's fault)
@@ -152,7 +166,7 @@ class Plays:
             finally:
                 self.file.save()
             p.update(state="sent", error=None, game_id=game["id"], title=game["title"], session_id=there.get("id"),
-                     watch=any(e.get("account_id") and e["platform"] != "steam" for e in game.get("entries") or []))
+                     sent_version=sent_version, watch=bool(sent_version) and any(e.get("account_id") and e["platform"] != "steam" for e in game.get("entries") or []))
             sent.append(p)
             self.trim()
         return sent

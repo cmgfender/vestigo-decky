@@ -1,7 +1,8 @@
 import os, sys, tempfile, unittest, struct
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "py_modules"))
-from vestigo import device, features, process
+from unittest.mock import patch
+from vestigo import client, device, features, process
 from vestigo.client import address
 from vestigo.finder import read_answer
 from vestigo.library import plain
@@ -117,6 +118,24 @@ class Tracking(unittest.TestCase):
 
 
 class Small(unittest.TestCase):
+    def test_reject_a_blank_key_and_avoid_password_prompts_on_an_invalid_gateway_reply(self):
+        for key, expected in (("   ", "needs_key"), (None, "not_found")):
+            with patch.object(client, "health", return_value={"version": "1.3.2"}), \
+                    patch.object(client, "fetch", return_value=(200, {}, b"<html>Loading...</html>")) as send:
+                with self.assertRaises(client.Refused) as denied:
+                    client.connect("test.invalid", "sample password", key)
+                self.assertEqual(denied.exception.code, expected)
+                self.assertEqual(send.call_count, 0 if key else 1)
+
+    def test_password_session_ends_even_if_key_creation_fails(self):
+        replies = [(200, {}, b'{"authenticated":false}'), (200, {"Set-Cookie":"session=temporary; Path=/"}, b'{}'),
+                   client.Offline("interrupted"), (200, {}, b'{}')]
+        with patch.object(client, "health", return_value={"version": "1.3.2"}), patch.object(client, "fetch", side_effect=replies) as send:
+            with self.assertRaises(client.Offline):
+                client.connect("test.invalid", "sample password")
+            self.assertTrue(send.call_args[0][0].endswith("/auth/logout"))
+            self.assertEqual(send.call_args[0][3], {"Cookie": "session=temporary"})
+
     def test_address(self):
         for a, b in [("192.168.1.5", "http://192.168.1.5:7720"), ("tower:18772/", "http://tower:18772"), ("https://v.example.com", "https://v.example.com"),
                      ("https://v.example.com/vestigo/", "https://v.example.com/vestigo"), ("http://10.0.0.2:7720/#/games", "http://10.0.0.2:7720")]:
@@ -141,7 +160,8 @@ class Small(unittest.TestCase):
             p = os.path.join(d, "a", "x.json")
             f = JsonFile(p, {}, private=True); f.data["a"] = "é"; f.save()
             self.assertEqual(JsonFile(p, {}).data, {"a": "é"}); self.assertEqual(os.stat(p).st_mode & 0o777, 0o600)
-            open(p, "w").write("{broken")
+            with open(p, "w") as damaged:
+                damaged.write("{broken")
             self.assertEqual(JsonFile(p, {}).data, {}); self.assertTrue(os.path.exists(p + ".broken"))
 
     def test_bad_mdns(self):

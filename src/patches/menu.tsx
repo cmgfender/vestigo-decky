@@ -2,7 +2,7 @@ import { afterPatch, findModuleExport, MenuItem } from '@decky/ui';
 import { cloneElement, isValidElement } from 'react';
 import { getState } from '../lib/store';
 import { tileOf, type Tile } from '../lib/steam';
-import { openGame } from '../ui/GameSheet';
+import { openGame } from '../ui/open';
 
 const KEY = 'vestigo-menu';
 const does = (el: any, what: string) => { try { return !!el?.props?.onSelected?.toString().includes(what); } catch { return false; } };

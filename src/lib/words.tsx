@@ -49,3 +49,19 @@ export function when(at: number | null | undefined, now = Date.now()): string {
 }
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+
+const COLORS: Record<string, string> = { steam: '#7dd3fc', xbox: '#5dd95a', psn: '#6b8dff', nintendo: '#ff7b7b', gog: '#c99bff', epic: '#d5d9e2', retroachievements: '#e8c15a' };
+export const platformColor = (p: string) => COLORS[p.toLowerCase()] ?? '#a693ff';
+export const nth = (n: number) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
+/** "2026-12-22" or "2026-12" as people say it. */
+export function day(key: string, how: 'day' | 'month' | 'year' = 'day'): string {
+  const d = new Date(`${key.length === 7 ? `${key}-15` : key}T12:00:00`);
+  return how === 'year' ? String(d.getFullYear()) : d.toLocaleDateString(undefined, how === 'month' ? { month: 'long', year: 'numeric' } : { month: 'short', day: 'numeric', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
+}
+/** For tight places: from ten hours on, whole hours. */
+export const brief = (minutes: number) => (minutes >= 600 ? `${Math.floor(minutes / 60).toLocaleString()}h` : time(minutes));
+/** When it may be done: a day when it is near, a month when it is not. */
+export function soon(key: string, now = Date.now()): string {
+  const d = new Date(`${key}T12:00:00`);
+  return d.getTime() - now < 45 * 86_400_000 ? d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : d.toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+}

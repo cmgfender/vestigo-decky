@@ -7,6 +7,8 @@ SWITCHES = {
     "page_left": True,       # how long it takes, and what is left
     "page_achievements": True,
     "page_status": True,     # status and rating, and changing them
+    "page_history": True,    # the last year, month by month
+    "page_reviews": True,    # what Steam's players say of it, as Vestigo has it
     "page_proton": True,     # ProtonDB rating
     "page_players": True,    # how many people play it now
     # library
@@ -36,6 +38,7 @@ NUMBERS = {
 }
 
 CHOICES = {
+    "page_size": ("full", ("full", "slim")),
     "badge_corner": ("top-right", ("top-left", "top-right", "bottom-left", "bottom-right")),
 }
 

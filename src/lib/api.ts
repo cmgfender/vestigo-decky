@@ -4,7 +4,7 @@ export type Status = 'unset' | 'backlog' | 'playing' | 'paused' | 'beaten' | 'co
 export type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
 export interface Features {
-  page: boolean; page_time: boolean; page_left: boolean; page_achievements: boolean; page_status: boolean; page_proton: boolean; page_players: boolean;
+  page: boolean; page_time: boolean; page_left: boolean; page_achievements: boolean; page_status: boolean; page_history: boolean; page_reviews: boolean; page_size: 'full' | 'slim'; page_proton: boolean; page_players: boolean;
   badges: boolean; badge_backlog: boolean; menu: boolean;
   log_other: boolean; ask_first: boolean; log_steam: boolean; sync_after: boolean; summary: boolean; breaks: boolean; limit: boolean;
   quick_now: boolean; quick_today: boolean; quick_next: boolean; quick_timer: boolean; quick_recent: boolean; quick_pause: boolean;
@@ -26,12 +26,20 @@ export interface State {
   features: Features; plays: Play[]; never: { appid: number; name: string }[]; running: Running[];
 }
 
-export interface Forecast { available: boolean; percent?: number; remaining_minutes?: number; state?: 'past' | 'idle' | 'playing'; text?: string }
+export interface Standing { rank: number; of: number; share: number }
+export interface Span { first_day: string; last_day: string; first_estimated: boolean; days: number; months: number; busiest: { key: string; minutes: number } | null }
+export interface Chapter { id: string; title: string; parts: (string | { b: string } | { d: string; p: 'day' | 'month' | 'year' })[] }
+export interface Unlock { name: string; about: string | null; icon: string | null; at: number | null; rarity: number | null }
+export interface Forecast { available: boolean; percent?: number; remaining_minutes?: number; weekly_minutes?: number; finish_day?: string | null; expected_minutes?: number; state?: 'past' | 'idle' | 'playing'; text?: string }
 export interface Known {
   matched: true; connected: true; stale: boolean; id: number; title: string; status: Status; rating: number | null; minutes: number;
   last_played_at?: number | null; platforms?: string[]; favorite?: boolean;
   achievements?: { unlocked: number; total: number; percent: number } | null;
   time_to_beat?: { main: number | null; extra: number | null; complete: number | null } | null;
+  cover_url?: string | null; recent_minutes?: number; history?: { key: string; minutes: number }[]; weekday?: number[] | null;
+  summary?: { sessions: number; avg_session_minutes: number | null; longest_session_minutes: number | null } | null;
+  story?: { standing: Standing | null; span: Span | null; chapters: Chapter[] | null };
+  reviews?: { percent: number; label: string; total: number } | null; genres?: (string | { name: string })[]; released?: string | number | null;
   forecast?: Forecast; copies?: { platform: string; minutes: number }[]; sessions?: { minutes: number; at: number; platform: string }[];
 }
 export type GameInfo = Known | { matched: false; connected: boolean };
@@ -39,9 +47,10 @@ export interface About { proton: { tier: string; reports: number | null } | null
 export interface Found { id: number; title: string; status: Status; minutes: number; cover_url: string | null; created_at: number; platforms: string[] }
 
 export interface Glance {
-  week: { minutes: number; usual_minutes: number | null; text: string; days: { day: string; minutes: number }[] };
+  week: { minutes: number; usual_minutes: number | null; text: string; days: { day: string; minutes: number }[]; games?: { game_id: number; title: string; minutes: number }[] };
   today: { minutes: number; title: string | null };
   streak: { current: number; longest: number };
+  milestones?: { id: string; text: string; percent: number; game_id: number | null }[];
 }
 export interface Stats {
   range: { label: string; fromDay: string; toDay: string }; total_minutes: number; sessions: number; games_played: number; days_played: number;
@@ -63,6 +72,7 @@ export const api = {
   disconnect: callable<[], Answer<null>>('disconnect'),
   statuses: callable<[tiles: [number, string, boolean][]], Record<string, Status>>('statuses'),
   game: callable<[appid: number, name: string, steam: boolean], Answer<GameInfo>>('game'),
+  unlocks: callable<[id: number], Answer<{ last: Unlock[]; rarest: Unlock | null }>>('unlocks'),
   about: callable<[appid: number, proton: boolean, players: boolean], About>('about'),
   change: callable<[id: number, change: Partial<{ status: Status; rating: number | null; favorite: boolean }>], Answer<{ status: Status; rating: number | null; favorite: boolean }>>('change_game'),
   add: callable<[appid: number, name: string], Answer<{ id: number; title: string }>>('add_game'),

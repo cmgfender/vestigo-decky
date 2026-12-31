@@ -6,12 +6,10 @@ import { useLibrary, useVestigo } from '../lib/store';
 import type { Tile } from '../lib/steam';
 import { STATUS, time } from '../lib/words';
 import { Bar, Mark } from './bits';
-import { openGame } from './GameSheet';
+import { GameTiles } from './GameTiles';
+import { openGame } from './open';
+import { TIERS } from './tiers';
 
-export const TIERS: Record<string, { label: string; color: string }> = {
-  native: { label: 'Native', color: '#7ee787' }, platinum: { label: 'Platinum', color: '#c9d8e8' }, gold: { label: 'Gold', color: '#e8c15a' },
-  silver: { label: 'Silver', color: '#b5bcc6' }, bronze: { label: 'Bronze', color: '#d99a66' }, borked: { label: 'Borked', color: '#ff7b72' }, pending: { label: 'Few reports', color: '#a5adbd' },
-};
 
 const Fact = ({ value, note, color, extra }: { value: ReactNode; note: ReactNode; color?: string; extra?: ReactNode }) => (
   <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 2, minWidth: 0 }}>
@@ -64,6 +62,7 @@ function Card({ tile }: { tile: Tile }) {
   const about = useAbout(tile, f.page_proton, f.page_players);
   const [focused, setFocused] = useState(false);
 
+  if (f.page_size === 'full' && game?.matched && !(game.stale && !game.history)) return <GameTiles tile={tile} game={game} about={about} f={f} />;
   const facts: ReactNode[] = [];
   if (game?.matched) {
     if (f.page_time) facts.push(<Fact key="time" value={game.minutes ? time(game.minutes) : 'Not played'} note={(game.platforms?.length ?? 0) > 1 ? `on ${game.platforms!.length} platforms` : 'played'} />);

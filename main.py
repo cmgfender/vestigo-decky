@@ -353,6 +353,10 @@ class Plugin:
         return {"matched": True, "connected": True, "stale": self.online is False, "id": full["id"], "title": full["title"], "status": full["status"], "rating": full["rating"],
                 "minutes": full["minutes"], "last_played_at": full["last_played_at"], "platforms": full["platforms"], "favorite": full["favorite"],
                 "achievements": full.get("achievements"), "time_to_beat": meta.get("time_to_beat"), "forecast": ahead,
+                "cover_url": full.get("cover_url"), "recent_minutes": full.get("recent_minutes") or 0,
+                "history": [{"key": m["key"], "minutes": m["minutes"]} for m in full.get("series") or []], "weekday": full.get("weekday"), "summary": full.get("summary"),
+                "story": {k: (full.get("story") or {}).get(k) for k in ("standing", "span", "chapters")}, "reviews": full.get("steam_reviews"),
+                "genres": (meta.get("genres") or [])[:3], "released": meta.get("release_date"),
                 "copies": [{"platform": e.get("platform_label") or e.get("played_on") or e["platform"], "minutes": e["playtime_min"]} for e in full.get("entries", []) if not e.get("excluded")],
                 "sessions": [{"minutes": s["minutes"], "at": s["started_at"] or s["window_start"], "platform": s["platform"]} for s in full.get("sessions", [])]}
 
@@ -364,6 +368,15 @@ class Plugin:
             self.away_from_loop(self.elsewhere.proton, appid) if proton else none(),
             self.away_from_loop(self.elsewhere.players, appid) if players else none())
         return {"proton": a, "players": b}
+
+    @answered
+    async def unlocks(self, game_id):
+        """The last achievements of a game, and the rarest one: for its own page only, the list can be long."""
+        items = (await self.ask(self.pages.get, f"/games/{int(game_id)}/achievements", 120, 20)).get("items") or []
+        done = [i for i in items if i.get("unlocked")]
+        row = lambda i: {"name": i["name"], "about": i.get("description"), "icon": i.get("icon_url"), "at": i.get("unlocked_at"), "rarity": i.get("rarity")}
+        rare = min((i for i in done if i.get("rarity")), key=lambda i: i["rarity"], default=None)
+        return {"last": [row(i) for i in sorted(done, key=lambda i: i.get("unlocked_at") or 0, reverse=True)[:5]], "rarest": rare and row(rare)}
 
     @answered
     async def change_game(self, game_id, change):

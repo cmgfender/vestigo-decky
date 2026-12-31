@@ -38,20 +38,21 @@ try {
   await p.locator('input[type=text]').fill(url); await p.getByRole('button', { name: 'Connect', exact: true }).click(); await see('Connected'); ok('connects', true);
 
   // game pages
-  await go('/library/app/1245620'); await see('on 2 platforms'); ok('card on a Steam game', (await p.locator(card).count()) === 1);
-  await go('/library/app/3000000001'); await see('left, about'); ok('card on a non-Steam game, matched by name', true);
+  await go('/library/app/1245620'); await see('Your time'); ok('card on a Steam game', (await p.locator(card).count()) === 1);
+  await go('/library/app/3000000001'); await see('67% in'); ok('card on a non-Steam game, matched by name', true);
   await go('/library/app/3000000002'); await see('Not in Vestigo yet'); await p.locator(card).click(); await p.getByText('Choose the game').click();
-  await p.locator('.modal input').fill('witcher'); await p.locator('.modal').getByText('The Witcher 3').click(); await see('Last plays'); ok('choosing another game', await p.locator('.modal').getByText('The Witcher 3: Wild Hunt').count() === 1);
+  await p.locator('#stage input[type=text]').fill('witcher'); await p.locator('#stage').getByText('The Witcher 3').click(); await see('Last plays'); ok('choosing another game', await p.locator('#stage').getByText('The Witcher 3: Wild Hunt').count() === 1);
   await p.getByText('This is another game').click(); await p.getByText('Let Vestigo work it out').click(); await see('Vestigo has no game'); ok('and back to by itself', true);
 
   // each part of the card goes with its switch, at once
   await go('/library/app/1245620');
-  for (const [key, text] of [['page_time', 'on 2 platforms'], ['page_left', 'main story'], ['page_achievements', 'achievements'], ['page_status', 'your status'], ['page_proton', 'on ProtonDB'], ['page_players', 'playing now']]) {
-    await see(text); await go('/vestigo/pages'); const label = { page_time: 'Your time', page_left: 'Time left', page_achievements: 'Achievements', page_status: 'Status and rating', page_proton: 'ProtonDB rating', page_players: 'Playing now' }[key];
+  for (const [key, text] of [['page_time', 'Your time'], ['page_left', 'How far you are'], ['page_history', 'Last 12 months'], ['page_achievements', 'Achievements'], ['page_status', 'Your status'], ['page_reviews', 'Steam reviews'], ['page_proton', 'ProtonDB'], ['page_players', 'Playing now']]) {
+    await see(text); await go('/vestigo/pages'); const label = { page_time: 'Your time', page_left: 'Time left', page_achievements: 'Achievements', page_status: 'Status and rating', page_history: 'Your last year', page_reviews: 'Steam reviews', page_proton: 'ProtonDB rating', page_players: 'Playing now' }[key];
     await p.getByRole('switch', { name: label }).click(); await go('/library/app/1245620'); await p.waitForTimeout(500);
     ok(`${key} off`, !(await p.locator(card).filter({ hasText: text }).count()));
     if (key !== 'page_players') { await call('set_feature', key, true); await p.evaluate(() => window.pump()); await go('/vestigo/pages'); await p.getByRole('switch', { name: label }).click(); if (!(await call('state')).features[key]) await p.getByRole('switch', { name: label }).click(); await go('/library/app/1245620'); }
   }
+  await go('/vestigo/pages'); await p.locator('select').selectOption('slim'); await go('/library/app/1245620'); await see('on 2 platforms'); ok('the slim card', (await p.locator(card).boundingBox()).height < 70);
   await go('/vestigo/pages'); await p.getByRole('switch', { name: 'Vestigo card' }).click(); await go('/library/app/1245620'); await p.waitForTimeout(500); ok('the whole card off', !(await p.locator(card).count()));
 
   // covers
@@ -63,10 +64,11 @@ try {
   // menu, status
   await go('/x?menu 1145360'); await p.locator('.mitem', { hasText: 'Vestigo' }).waitFor(); await p.evaluate(() => window.redraw()); await p.waitForTimeout(200);
   ok('one line in the game menu, above Properties', (await p.locator('.mitem').allInnerTexts()).join().endsWith('Vestigo,Properties…'));
-  await p.locator('.mitem', { hasText: 'Vestigo' }).click(); await p.locator('.modal').getByText('Dropped').click(); await p.waitForTimeout(700);
+  await p.locator('.mitem', { hasText: 'Vestigo' }).click(); await p.locator('#stage').getByRole('button', { name: 'Dropped' }).click(); await p.waitForTimeout(700);
   ok('a status set here is on the server', (await (await fetch(`${url}/api/v1/games/1`)).json()).status === 'dropped');
-  await p.locator('.modal').getByText('Completed (100%)').click(); await p.waitForTimeout(500);
-  await p.locator('.modal input[type=range]').fill('3.5'); await p.waitForTimeout(1500); ok('a rating too', (await (await fetch(`${url}/api/v1/games/1`)).json()).rating === 7);
+  await p.locator('#stage').getByRole('button', { name: 'Completed' }).click(); await p.waitForTimeout(500);
+  await p.locator('#stage input[type=range]').fill('3.5'); await p.waitForTimeout(1500); ok('a rating too', (await (await fetch(`${url}/api/v1/games/1`)).json()).rating === 7);
+  ok('nothing odd on the game\'s own page', !/undefined|NaN|\[object|null/.test(await p.locator('#stage').innerText()));
   await go('/vestigo/covers'); await p.getByRole('switch', { name: 'Vestigo in the game menu' }).click(); await go('/x?menu 1145360'); await p.waitForTimeout(300); ok('menu off', !(await p.locator('.mitem', { hasText: 'Vestigo' }).count()));
 
   // play: ask, answer, log

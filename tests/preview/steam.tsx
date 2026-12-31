@@ -26,7 +26,7 @@ const MenuBody = ({ overview: o }: any) => <div className="menu"><b>{o.display_n
 w.steamModules = [{ a: Picture, b: Tile }, { m: GameMenu }];
 
 const Hero = ({ o }: any) => <div className="hero"><img className="art" src={`${CDN}/${o.appid}/library_hero.jpg`} onError={(e) => { e.currentTarget.style.display = 'none'; }} /><img className="logo" src={`${CDN}/${o.appid}/logo.png`} onError={(e) => { e.currentTarget.style.display = 'none'; }} />{o.appid >= 0x80000000 && <h1 className="logo">{o.display_name}</h1>}</div>;
-const PlayBar = ({ overview: o }: any) => <><div className="playbar"><button className="play"><FaPlay size={14} />Play</button><div><small>LAST PLAYED</small>Dec 29</div><div><small>PLAY TIME</small>{o.appid >= 0x80000000 ? '-' : ({ 1245620: '150', 1086940: '217' } as any)[o.appid] + ' hours'}</div><span style={{ flex: 1 }} /><FaCog /><FaInfoCircle /></div><div className="tabs"><span className="on">Activity</span><span>Your Stuff</span><span>Community</span><span>Game Info</span></div><div className="blocks"><div /><div /></div></>;
+const PlayBar = ({ overview: o }: any) => <><div className="playbar"><button className="play"><FaPlay size={14} />Play</button><div><small>LAST PLAYED</small>Dec 29</div><div><small>PLAY TIME</small>{o.appid >= 0x80000000 ? '-' : ({ 1245620: '150', 1086940: '217', 1145360: '127', 753640: '8.7' } as any)[o.appid] + ' hours'}</div><span style={{ flex: 1 }} /><FaCog /><FaInfoCircle /></div><div className="tabs"><span className="on">Activity</span><span>Your Stuff</span><span>Community</span><span>Game Info</span></div><div className="blocks"><div /><div /></div></>;
 const Pass = ({ children }: any) => children;
 const Inner = ({ overview: o, details }: any) => <div className="page"><div className="scroll _inner_1x">{[<Hero key="h" o={o} />, <Pass key="b" childFocusDisabled={false} navRef={{}}><PlayBar overview={o} details={details} /></Pass>]}</div></div>;
 const Outer = ({ id }: any) => <Pass><Inner overview={all.get(id)} details={{}} /></Pass>;
@@ -45,7 +45,7 @@ function App() {
   const path = usePath(), modal = useModal(), toasts = useToasts();
   const [, more] = useState(0); useEffect(() => { w.redraw = () => more((n) => n + 1); }, []);
   const game = /^\/library\/app\/(\d+)/.exec(path);
-  const Page = [...w.routes].find(([r]: any) => path.startsWith(r))?.[1];
+  const Page = [...w.routes].find(([r]: any) => path === r || path.startsWith(`${r}/`))?.[1];
   const [, view] = path.split('?');
   return <>
     <header><span>{Page ? '' : 'Library'}</span><time>9:41 PM</time></header>

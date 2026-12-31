@@ -25,7 +25,7 @@ export const Bar = ({ percent, height = 4, style }: { percent: number; height?: 
 
 export const StatusPill = ({ status }: { status: Status }) => (
   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '3px 10px', borderRadius: 99, background: STATUS[status].color, color: '#fff', fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', lineHeight: '18px' }}>
-    {STATUS[status].icon && <span style={{ fontSize: 10, display: 'inline-flex' }}>{STATUS[status].icon}</span>}{STATUS[status].label}
+    {STATUS[status].icon && <span style={{ fontSize: 10, display: 'inline-flex' }}>{STATUS[status].icon}</span>}{STATUS[status].label.replace(' (100%)', '')}
   </span>
 );
 

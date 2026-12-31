@@ -6,7 +6,8 @@ Your Vestigo library on your Steam Deck, or on any device with SteamOS and [Deck
 
 Each of these has its own switch, and works the moment you flip it.
 
-- **On every game's page:** your time on every platform, how long is left, achievements, status and rating, ProtonDB rating and how many people are playing now. Non-Steam games get the card too, without the last two.
+- **On every game's page:** your time on every platform, how far you are in the story, your last twelve months, achievements, status and rating, Steam reviews, ProtonDB rating and how many people are playing now. Full size or one slim line. Non-Steam games get the card too.
+- **A page for each game:** press the card for everything Vestigo knows: how and when you play it, its story with you, last achievements, last plays.
 - **On covers:** a small sign for playing, paused, beaten, 100% and dropped.
 - **In the game menu:** "Vestigo" opens the details, where you set the status and rating.
 - **While you play:** non-Steam games are logged to Vestigo. Time asleep or paused is left out. If the server is away, plays wait on the Deck and are sent later, once.
@@ -25,6 +26,7 @@ With a password on the server, type it once: the plugin makes itself a key and d
 
 ## What leaves the device
 
+- Steam's own picture server gives the picture on a game's page.
 - Your server gets the plays you log and the changes you make.
 - protondb.com and Steam are asked about the game whose page you open, only while those two switches are on. They get its Steam number and nothing else.
 

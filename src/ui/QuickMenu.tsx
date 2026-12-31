@@ -6,8 +6,11 @@ import { api, type Glance, type Running, type Session, type Timer } from '../lib
 import { refresh, useLibrary, useRead, useVestigo } from '../lib/store';
 import { clock, plural, time, when } from '../lib/words';
 import { Bars } from './charts';
-import { Muted } from './bits';
-import { openGame } from './GameSheet';
+import { Bar, Muted } from './bits';
+import { useGame } from './GameCard';
+import { standing } from './GameTiles';
+import { StoryTrack } from './parts';
+import { openGame } from './open';
 import { PlayRow, useNext, Waiting } from './plays';
 
 export const go = (path: string) => { Navigation.CloseSideMenus(); Navigation.Navigate(path); };
@@ -28,14 +31,20 @@ function useSeconds(from: number, on: boolean) {
 function Now({ game, pause }: { game: Running; pause: boolean }) {
   const seconds = useSeconds(game.seconds, !game.paused);
   const [error, setError] = useState('');
-  return <PanelSectionRow><div style={{ padding: '4px 0 8px' }}>
+  const known = useGame(game);
+  const g = known?.matched ? known : null;
+  const s = g && standing(g);
+  return <PanelSectionRow><div style={{ padding: 12, borderRadius: 10, background: 'linear-gradient(120deg, rgba(118,86,255,.38), rgba(15,163,199,.2))' }}>
     <div style={{ fontWeight: 700, fontSize: 16 }}>{game.name}</div>
     <div style={{ fontSize: 26, fontWeight: 700, fontVariantNumeric: 'tabular-nums', lineHeight: '34px', color: game.paused ? '#a5adbd' : '#fff' }}>{clock(seconds)}</div>
     <Muted style={{ marginBottom: 8 }}>{game.paused ? 'Paused. The clock stands still.' : 'this sitting, without sleep'}</Muted>
+    {g && <div style={{ margin: '0 0 12px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 8 }}><span><b>{time(g.minutes)}</b>{' in all'}</span>{s && <b>{s.head}</b>}</div>
+      {g.time_to_beat && <StoryTrack g={g} height={6} />}</div>}
     <Focusable flow-children="row" style={{ display: 'flex', gap: 8 }}>
       {pause && <DialogButton style={{ ...row, flex: 1 }} onClick={async () => { const r = await api.pause(game.appid, !game.paused); setError(r.ok ? '' : r.error); refresh(); }}>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>{game.paused ? <FaPlay size={11} /> : <FaPause size={11} />}{game.paused ? 'Resume' : 'Pause'}</span></DialogButton>}
-      <DialogButton style={{ ...row, flex: 1 }} onClick={() => { Navigation.CloseSideMenus(); openGame(game); }}>Details</DialogButton>
+      <DialogButton style={{ ...row, flex: 1 }} onClick={() => openGame(game)}>Details</DialogButton>
     </Focusable>
     {error && <Muted style={{ color: '#ffb4ad', marginTop: 6 }}>{error}</Muted>}
   </div></PanelSectionRow>;
@@ -50,6 +59,12 @@ function Today({ seen }: { seen: number }) {
       <div style={{ fontSize: 13, color: '#d5dae4' }}>{`${time(data.week.minutes)} in 7 days`}</div>
     </div>
     <Bars height={54} rows={data.week.days.map((d) => ({ key: d.day, minutes: d.minutes }))} label={(k) => new Date(`${k}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short' })} />
+    <Muted style={{ marginTop: 8 }}>{data.week.text}</Muted>
+    {data.week.games?.slice(0, 3).map((g) => <div key={g.game_id} style={{ marginTop: 8 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 13, marginBottom: 3 }}><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{g.title}</span><b>{time(g.minutes)}</b></div>
+      <Bar percent={(g.minutes / Math.max(1, data.week.games![0].minutes)) * 100} height={5} /></div>)}
+    {data.milestones?.[0] && <div style={{ marginTop: 12, padding: '9px 11px', borderRadius: 8, background: 'rgba(118,86,255,.2)' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 5 }}><span>{`Next: ${data.milestones[0].text}`}</span><b>{`${data.milestones[0].percent}%`}</b></div><Bar percent={data.milestones[0].percent} height={5} /></div>}
     {data.streak.current > 1 && <Muted style={{ marginTop: 6 }}>{`${plural(data.streak.current, 'day')} in a row`}</Muted>}
   </div></PanelSectionRow>;
 }

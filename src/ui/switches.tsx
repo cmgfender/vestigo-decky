@@ -14,8 +14,10 @@ export const SWITCHES: Record<'page' | 'library' | 'play' | 'quick', Switch[]> =
     { key: 'page', label: 'Vestigo card', about: 'The card on every game\'s page, between the picture and the Play button.' },
     { key: 'page_time', under: 'page', label: 'Your time', about: 'On every platform, not only Steam.' },
     { key: 'page_left', under: 'page', label: 'Time left', about: 'How long the main story takes, and how much of it you still have.' },
+    { key: 'page_history', under: 'page', label: 'Your last year', about: 'A bar for each month, and when you last played.' },
     { key: 'page_achievements', under: 'page', label: 'Achievements', about: 'How many you have, as Vestigo counts them.' },
     { key: 'page_status', under: 'page', label: 'Status and rating', about: 'Playing, beaten, dropped and so on, and your stars.' },
+    { key: 'page_reviews', under: 'page', label: 'Steam reviews', about: 'What share of players recommend it, as Vestigo knows it.' },
     { key: 'page_proton', under: 'page', label: 'ProtonDB rating', about: 'How well it runs on Linux. Asks protondb.com about the game.' },
     { key: 'page_players', under: 'page', label: 'Playing now', about: 'How many people are in the game. Asks Steam.' },
   ],
@@ -65,6 +67,8 @@ export function Switches({ group }: { group: keyof typeof SWITCHES }) {
   const f = useVestigo()?.features;
   return <>
     {SWITCHES[group].filter((s) => s.key !== 'menu').map((s) => <Toggle key={s.key} item={s} />)}
+    {group === 'page' && f?.page && <DropdownItem indentLevel={1} label="Card size" description="Full shows charts. Slim is one line and leaves more room for the picture." selectedOption={f.page_size}
+      rgOptions={[{ data: 'full', label: 'Full' }, { data: 'slim', label: 'Slim' }]} onChange={(o) => setFeature('page_size', o.data as 'full' | 'slim')} />}
     {group === 'library' && f?.badges && <DropdownItem indentLevel={1} label="Corner" description="Where the sign sits on a cover." selectedOption={f.badge_corner}
       rgOptions={[['top-left', 'Top left'], ['top-right', 'Top right'], ['bottom-left', 'Bottom left'], ['bottom-right', 'Bottom right']].map(([data, label]) => ({ data, label }))}
       onChange={(o) => setFeature('badge_corner', o.data as Corner)} />}

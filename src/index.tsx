@@ -9,7 +9,8 @@ import { patchGamePage } from './patches/gamePage';
 import { patchMenu } from './patches/menu';
 import { Mark, Safe } from './ui/bits';
 import { FullPage } from './ui/FullPage';
-import { askToLog, openGame } from './ui/GameSheet';
+import { askToLog, GamePage } from './ui/GamePage';
+import { GAME_ROUTE, openGame } from './ui/open';
 import { QuickMenu } from './ui/QuickMenu';
 
 async function ended(tile: Tile) {
@@ -41,6 +42,7 @@ export default definePlugin(() => {
     start('covers', patchCovers),
     start('menu', patchMenu),
     start('page', () => { routerHook.addRoute('/vestigo', () => <Safe name="page"><FullPage /></Safe>); return () => routerHook.removeRoute('/vestigo'); }),
+    start('game', () => { routerHook.addRoute(GAME_ROUTE, () => <Safe name="game"><GamePage /></Safe>); return () => routerHook.removeRoute(GAME_ROUTE); }),
     start('notes', () => {
       const a = addEventListener<[number]>('break', (m) => { toaster.toast({ title: 'Time for a break?', body: `You have played for ${time(m)}.` }); });
       const b = addEventListener<[number]>('limit', (m) => { toaster.toast({ title: 'That was your limit for today', body: `${time(m)} played today.` }); });

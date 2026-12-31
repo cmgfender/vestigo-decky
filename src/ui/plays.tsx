@@ -1,7 +1,7 @@
 import { DialogButton, Focusable } from '@decky/ui';
 import { useState } from 'react';
 import { api, type Pick, type Play } from '../lib/api';
-import { useRead, useVestigo } from '../lib/store';
+import { useNamed, useVestigo } from '../lib/store';
 import { isInstalled, steamIdOf } from '../lib/steam';
 import { time } from '../lib/words';
 import { Cover, Muted } from './bits';
@@ -34,8 +34,8 @@ export function Waiting() {
   </div>;
 }
 
-export function useNext(minutes: number | null) {
-  const r = useRead<{ picks: Pick[] }>(() => api.read('next', minutes), [minutes]);
+export function useNext(minutes: number | null, on = true) {
+  const r = useNamed<{ picks: Pick[] }>('next', minutes, { on, fresh: 300 });
   const picks = (r.data?.picks ?? []).map((p) => { const appid = steamIdOf(p.launch_url); return { ...p, appid, here: !!appid && isInstalled(appid) }; });
   return { ...r, picks: [...picks].sort((a, b) => Number(b.here) - Number(a.here)) };
 }

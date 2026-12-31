@@ -1,14 +1,19 @@
 """Which Vestigo game a Steam tile is, and what Vestigo knows of it."""
+import functools
 import re
+import threading
 import time
 import unicodedata
+from collections import OrderedDict
 
 from .client import Offline, Refused
 
 STEAM_COVER = re.compile(r"/apps/(\d+)/")
+MOST_PAGES = 40
 KEEP = ("id", "title", "status", "minutes", "rating", "favorite", "cover_url", "created_at")
 
 
+@functools.lru_cache(maxsize=20_000)
 def plain(title):
     """A title without its marks, signs and spaces: "NieR:Automata™" and "nier automata" are one."""
     t = re.sub(r"\((?:tm|r|c)\)|[™®©]", "", str(title or ""), flags=re.I).replace("&", " and ")
@@ -21,25 +26,31 @@ class Library:
         self.client = client
         self.kept = kept        # JsonFile: { "at": ms, "games": [...] }
         self.rules = rules      # JsonFile: { app id: { log?, game?: { id, title, created_at } } }
+        self.lock = threading.RLock()
+        self.news = {}          # what was learnt while the whole list was being read: newer than the list
         self._index()
 
     def _index(self):
-        self.by_id, self.by_app, self.by_title = {}, {}, {}
+        by_id, by_app, by_title = {}, {}, {}
         for g in self.kept.data.get("games", []):
-            self.by_id[g["id"]] = g
+            by_id[g["id"]] = g
             m = STEAM_COVER.search(g.get("cover_url") or "")
             if m:
-                self.by_app.setdefault(int(m.group(1)), g)
+                by_app.setdefault(int(m.group(1)), g)
             # (two games of one name: the one played most)
             t = plain(g["title"])
-            if t and (t not in self.by_title or g["minutes"] > self.by_title[t]["minutes"]):
-                self.by_title[t] = g
+            if t and (t not in by_title or g["minutes"] > by_title[t]["minutes"]):
+                by_title[t] = g
+        # (swapped in whole: a cover may be asking from the other thread)
+        self.by_id, self.by_app, self.by_title = by_id, by_app, by_title
 
     @property
     def age(self):
         return time.time() - self.kept.data.get("at", 0)
 
     def refresh(self):
+        """Reads the whole list. True when something in it changed."""
+        url, self.news = self.client.url, {}
         games, offset = [], 0
         while True:
             page = self.client.get(f"/games?limit=2000&offset={offset}&sort=title", timeout=30)
@@ -49,23 +60,44 @@ class Library:
                 break
         for g in games:
             g["minutes"] = g["minutes"] or 0
-        self.kept.data = {"at": time.time(), "games": games}
-        self.kept.save()
-        self._index()
+        with self.lock:
+            if self.client.url != url:
+                return False  # (another server was chosen meanwhile)
+            if self.news:
+                games = [self.news.pop(g["id"], g) for g in games] + list(self.news.values())
+            changed = games != self.kept.data.get("games")
+            self.kept.data = {"at": time.time(), "games": games}
+            self.kept.save(hard=False)
+            if changed:
+                self._index()
+        return changed
 
     def forget(self):
-        self.kept.data = {}
-        self.kept.save()
-        self._index()
+        with self.lock:
+            self.kept.data = {}
+            self.kept.save()
+            self._index()
 
     def learn(self, game):
         """One game's news (a status you set, minutes just logged) without reading them all again."""
         g = {k: game.get(k) for k in KEEP}
         g["minutes"] = g["minutes"] or 0
-        rows = self.kept.data.setdefault("games", [])
-        rows[:] = [r for r in rows if r["id"] != g["id"]] + [g]
-        self.kept.save()
-        self._index()
+        with self.lock:
+            self.news[g["id"]] = g
+            rows = self.kept.data.get("games", [])
+            if self.by_id.get(g["id"]) == g:
+                return
+            self.kept.data["games"] = [g if r["id"] == g["id"] else r for r in rows] if g["id"] in self.by_id else rows + [g]
+            self.kept.save(hard=False)
+            self._index()
+
+    def shelf(self, status=None, first=0, many=24):
+        """A page of your games, the most played first, and how many there are of each status."""
+        games, counts = self.kept.data.get("games", []), {}
+        for g in games:
+            counts[g["status"]] = counts.get(g["status"], 0) + 1
+        rows = sorted((g for g in games if not status or g["status"] == status), key=lambda g: -g["minutes"])
+        return {"counts": counts, "total": len(rows), "items": rows[first:first + many]}
 
     def match(self, appid, name, steam):
         """The library's game for a tile, or None. What you chose yourself comes first."""
@@ -111,22 +143,37 @@ class Pages:
 
     def __init__(self, client):
         self.client = client
-        self.kept = {}
+        self.kept = OrderedDict()
+        self.turn = 0
 
     def get(self, path, seconds=60, timeout=10):
-        hit = self.kept.get(path)
+        return self.look(path, seconds, timeout)[0]
+
+    def look(self, path, seconds=60, timeout=10):
+        """(the answer, whether the server gave it now: None when it was not asked, False when it is away)"""
+        hit, turn = self.kept.get(path), self.turn
         if hit and time.monotonic() - hit[0] < seconds:
-            return hit[1]
+            return hit[1], None
         try:
             out = self.client.get(path, timeout)
         except Offline:
             if hit:
-                return hit[1]
+                return hit[1], False
             raise
-        if len(self.kept) > 150:
-            self.kept.clear()
-        self.kept[path] = (time.monotonic(), out)
-        return out
+        # (asked before something changed: true then, not kept as true now)
+        if turn == self.turn:
+            self.kept[path] = (time.monotonic(), out)
+            self.kept.move_to_end(path)
+            while len(self.kept) > MOST_PAGES:
+                self.kept.popitem(last=False)
+        return out, True
 
     def clear(self):
+        """Something changed: everything is asked again. What was kept stays for when the server is away."""
+        self.turn += 1
+        for path, (_, out) in list(self.kept.items()):
+            self.kept[path] = (float("-inf"), out)
+
+    def forget(self):
+        self.turn += 1
         self.kept.clear()

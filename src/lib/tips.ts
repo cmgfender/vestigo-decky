@@ -19,7 +19,8 @@ export function tips(g: Known, easiest?: Unlock): Tip[] {
   if (mark) out.push({ id: 'mark', name: 'Coming up', text: `${mark.hours} hours, ${time(mark.left)} to go` });
   if (easiest) out.push({ id: 'ach', name: 'Next achievement', text: `${easiest.name}, ${Math.round(easiest.rarity!)}% of players have it` });
   if (g.forecast?.weekly_minutes && g.forecast.state === 'playing') out.push({ id: 'pace', name: 'Lately', text: `${time(g.forecast.weekly_minutes)} a week` });
-  if (g.series && g.series.mainline.total > 1) out.push({ id: 'series', name: g.series.name, text: `${g.series.mainline.played} of ${g.series.mainline.total} main games played` });
+  const main = g.series?.mainline;
+  if (g.series && main && main.total > 1) out.push({ id: 'series', name: g.series.name, text: `${main.played} of ${main.total} main games played` });
   if (!out.length && g.summary?.longest_session_minutes) out.push({ id: 'long', name: 'Longest session', text: time(g.summary.longest_session_minutes) });
   return out.slice(0, 3);
 }

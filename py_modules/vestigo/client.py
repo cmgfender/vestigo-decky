@@ -39,14 +39,15 @@ class _Stay(urllib.request.HTTPRedirectHandler):
         return None  # (a key must not follow a redirect to another server)
 
 
-_opener = None
+_openers = {}
 
 
-def opener():
-    global _opener
-    if _opener is None:
-        _opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=tls()), _Stay())
-    return _opener
+def opener(secure):
+    # (reading every certificate takes a while and a few megabytes: not for a server at home without https)
+    if secure not in _openers:
+        https = [urllib.request.HTTPSHandler(context=tls())] if secure else []
+        _openers[secure] = urllib.request.build_opener(urllib.request.ProxyHandler({}), *https, _Stay())
+    return _openers[secure]
 
 
 def fetch(url, method="GET", body=None, headers=None, timeout=10):
@@ -58,7 +59,7 @@ def fetch(url, method="GET", body=None, headers=None, timeout=10):
     try:
         req = urllib.request.Request(url, data=data, method=method, headers=h)
         try:
-            with opener().open(req, timeout=timeout) as r:
+            with opener(url.startswith("https:")).open(req, timeout=timeout) as r:
                 raw = r.read(MAX_REPLY + 1)
                 if len(raw) > MAX_REPLY:
                     raise Offline("The answer was too big")

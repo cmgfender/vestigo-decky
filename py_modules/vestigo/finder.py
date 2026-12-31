@@ -1,5 +1,4 @@
 """Finding the server on the home network: its Bonjour name first, then a knock on port 7720."""
-import concurrent.futures
 import ipaddress
 import socket
 import struct
@@ -92,6 +91,7 @@ def my_address():
 
 
 def by_knocking(port=7720):
+    import concurrent.futures
     me = my_address()
     if not me or not ipaddress.ip_address(me).is_private:
         return []

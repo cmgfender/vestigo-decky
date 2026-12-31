@@ -2,7 +2,7 @@ import { toaster } from '@decky/api';
 import { ConfirmModal, DialogButton, DropdownItem, Focusable, showModal, SliderField, ToggleField } from '@decky/ui';
 import { useEffect, useRef, useState } from 'react';
 import { api, type Corner, type Features } from '../lib/api';
-import { setFeature, setFeatures, useVestigo } from '../lib/store';
+import { setFeature, setFeatures, useFeatures, useVestigo } from '../lib/store';
 import { time } from '../lib/words';
 import { Muted } from './bits';
 
@@ -53,7 +53,7 @@ export const SWITCHES: Record<'page' | 'library' | 'play' | 'quick', Switch[]> =
 };
 
 export function Toggle({ item }: { item: Switch }) {
-  const f = useVestigo()?.features;
+  const f = useFeatures();
   if (!f) return null;
   const off = !!item.under && !f[item.under];
   return <ToggleField label={item.label} description={item.about} indentLevel={item.under ? 1 : 0} checked={!!f[item.key]} disabled={off}
@@ -62,7 +62,7 @@ export function Toggle({ item }: { item: Switch }) {
 
 /** A slider that saves once it rests. */
 function Minutes({ name, label, min, max, step }: { name: 'break_minutes' | 'limit_minutes'; label: string; min: number; max: number; step: number }) {
-  const saved = useVestigo()?.features[name] ?? min;
+  const saved = useFeatures()?.[name] ?? min;
   const [n, set] = useState(saved);
   const later = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => { set(saved); }, [saved]);
@@ -71,7 +71,7 @@ function Minutes({ name, label, min, max, step }: { name: 'break_minutes' | 'lim
 }
 
 export function Switches({ group }: { group: keyof typeof SWITCHES }) {
-  const f = useVestigo()?.features;
+  const f = useFeatures();
   return <>
     {SWITCHES[group].filter((s) => s.key !== 'menu').map((s) => <Toggle key={s.key} item={s} />)}
     {group === 'page' && f?.page && <DropdownItem indentLevel={1} label="Card size" description="Full shows charts. Slim is one line and leaves more room for the picture." selectedOption={f.page_size}
@@ -103,6 +103,7 @@ export function Everything() {
       <DialogButton onClick={() => sure('Turn everything off?', 'Vestigo stays installed and connected but shows and logs nothing.', () => setFeatures(api.setAll(false)))}>All off</DialogButton>
       <DialogButton onClick={() => sure('Back to how it came?', 'Every switch goes back to its first setting. Your server stays connected.', () => setFeatures(api.resetFeatures()))}>Defaults</DialogButton>
     </Focusable>
+    <div style={{ height: 12 }} /><Toggle item={{ key: 'light', label: 'Potato mode', about: 'Leaves out the big pictures, the colours taken from them and all motion. For when every bit of speed and network counts.' }} />
     {([['page', 'Game pages'], ['library', 'Home and library'], ['play', 'While you play'], ['quick', 'Quick menu']] as const).map(([group, title]) => <div key={group}>
       <div style={{ margin: '22px 0 4px', fontSize: 18, fontWeight: 700 }}>{title}</div><Switches group={group} /></div>)}
   </>;

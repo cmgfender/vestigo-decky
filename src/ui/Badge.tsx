@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { useStatus, useVestigo } from '../lib/store';
+import { useFeatures, useStatus } from '../lib/store';
 import type { Tile } from '../lib/steam';
 import { brief, STATUS } from '../lib/words';
 
@@ -8,7 +8,7 @@ const spot = (corner: string): CSSProperties => { const [y, x] = corner.split('-
 const shade = '0 1px 4px rgba(0,0,0,.55), inset 0 0 0 1px rgba(255,255,255,.2)';
 
 export function Badge({ tile }: { tile: Tile }) {
-  const f = useVestigo()?.features;
+  const f = useFeatures();
   const known = useStatus(tile, !!(f?.badges || f?.badge_hours));
   if (!f || !known) return null;
   const [status, minutes] = known;

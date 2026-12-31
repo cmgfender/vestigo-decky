@@ -2,10 +2,10 @@ import { Focusable } from '@decky/ui';
 import { type ReactNode, useEffect, useState } from 'react';
 import { FaStar } from 'react-icons/fa';
 import { api, type About, type Forecast, type GameInfo, type Known } from '../lib/api';
-import { useLibrary, useVestigo } from '../lib/store';
+import { useFeatures, useAway, usePage, useVestigo } from '../lib/store';
 import type { Tile } from '../lib/steam';
 import { STATUS, time } from '../lib/words';
-import { Bar, Mark } from './bits';
+import { Bar, Mark, Safe } from './bits';
 import { GameTiles } from './GameTiles';
 import { openGame } from './open';
 import { TIERS } from './tiers';
@@ -29,15 +29,11 @@ export function left(g: Known): { value: string; note: string; percent?: number 
   return null;
 }
 
+/** What Vestigo knows of a tile: at once when it was seen before, and up to date a moment later. */
 export function useGame(tile: Tile): GameInfo | null {
-  const [game, set] = useState<GameInfo | null>(null);
-  const version = useLibrary();
-  useEffect(() => {
-    let live = true;
-    api.game(tile.appid, tile.name, tile.steam).then((r) => { if (live && r.ok) set(r.data); }).catch(() => {});
-    return () => { live = false; };
-  }, [tile.appid, version]);
-  return game;
+  const game = usePage<GameInfo>(`game ${tile.appid}`, () => api.game(tile.appid, tile.name, tile.steam), { fresh: 45 }).data;
+  const away = useAway();
+  return game?.matched && away && !game.stale ? { ...game, stale: true } : game;
 }
 
 export function useAbout(tile: Tile, proton: boolean, players: boolean): About | null {
@@ -45,24 +41,26 @@ export function useAbout(tile: Tile, proton: boolean, players: boolean): About |
   useEffect(() => {
     if (!tile.steam || (!proton && !players)) { set(null); return; }
     let live = true;
-    api.about(tile.appid, proton, players).then((a) => { if (live) set(a); }).catch(() => {});
-    return () => { live = false; };
+    // (only when you stay: flicking past a page asks nobody anything)
+    const t = setTimeout(() => api.about(tile.appid, proton, players).then((a) => { if (live) set(a); }).catch(() => {}), 400);
+    return () => { live = false; clearTimeout(t); };
   }, [tile.appid, proton, players]);
   return about;
 }
 
 export function GameCard({ tile }: { tile: Tile }) {
-  const f = useVestigo()?.features;
+  const f = useFeatures();
   return f?.page ? <Card tile={tile} /> : null;
 }
 
 function Card({ tile }: { tile: Tile }) {
-  const f = useVestigo()!.features;
+  const f = useFeatures()!, server = !!useVestigo()?.server;
   const game = useGame(tile);
   const about = useAbout(tile, f.page_proton, f.page_players);
   const [focused, setFocused] = useState(false);
 
-  if (f.page_size === 'full' && game?.matched && !(game.stale && !game.history)) return <GameTiles tile={tile} game={game} about={about} f={f} />;
+  // (its room is kept from the start: the Play button must not jump under your thumb)
+  if (server && !game) return <div style={{ height: f.page_size === 'full' ? (f.page_tip ? 175 : 146) : 60, background: 'linear-gradient(100deg, #1d1838, #10151f 80%)' }} />;
   const facts: ReactNode[] = [];
   if (game?.matched) {
     if (f.page_time) facts.push(<Fact key="time" value={game.minutes ? time(game.minutes) : 'Not played'} note={(game.platforms?.length ?? 0) > 1 ? `on ${game.platforms!.length} platforms` : 'played'} />);
@@ -79,20 +77,20 @@ function Card({ tile }: { tile: Tile }) {
   } else if (game?.connected) facts.push(<Fact key="none" value="Not in Vestigo yet" note="Open to add it or pick the right game" />);
   if (about?.proton) { const t = TIERS[about.proton.tier] ?? { label: about.proton.tier, color: '#fff' }; facts.push(<Fact key="proton" value={t.label} color={t.color} note="on ProtonDB" />); }
   if (about?.players) facts.push(<Fact key="players" value={about.players.toLocaleString()} note="playing now" />);
-  if (!facts.length) return null;
-
-  return (
+  const line = !facts.length ? null : (
     <Focusable
       onActivate={() => openGame(tile)} onOKActionDescription="Open Vestigo" noFocusRing
       onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onMouseEnter={() => setFocused(true)} onMouseLeave={() => setFocused(false)}
       style={{
         position: 'relative', zIndex: 2, display: 'flex', alignItems: 'center', gap: 26, minHeight: 60, padding: '7px 24px', boxSizing: 'border-box', overflow: 'hidden', cursor: 'pointer', color: '#fff',
         background: focused ? 'linear-gradient(90deg, rgba(118,86,255,.55), rgba(15,163,199,.38))' : 'linear-gradient(90deg, rgba(52,40,110,.82), rgba(18,26,38,.86) 45%)',
-        boxShadow: focused ? 'inset 0 0 0 2px #fff' : 'inset 0 1px 0 rgba(255,255,255,.07)', transition: 'background .15s',
+        boxShadow: focused ? 'inset 0 0 0 2px #fff' : 'inset 0 1px 0 rgba(255,255,255,.07)', 
       }}>
       <Mark size={26} />
       {facts}
       {game?.matched && game.stale && <div style={{ marginLeft: 'auto', fontSize: 12, color: '#b4bccb', whiteSpace: 'nowrap' }}>Offline</div>}
     </Focusable>
   );
+  // (should the big one ever trip over something, the line is still there)
+  return f.page_size === 'full' && game?.matched && !(game.stale && !game.history) ? <Safe name="full card" instead={line}><GameTiles tile={tile} game={game} about={about} f={f} /></Safe> : line;
 }

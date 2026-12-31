@@ -50,6 +50,11 @@ function HomePage() {
 }
 const Frame = () => <Home />;
 
+// a long shelf of a big library (named as playtracker's scripts/bench-api.js names them), for bench.mjs
+const WORDS = ['Star', 'Dark', 'Legend', 'Space', 'Hollow', 'Final', 'Super', 'Iron', 'Shadow', 'Neon', 'Lost', 'Crystal', 'Dragon', 'Cyber', 'Silent', 'Wild'], NOUNS = ['Knight', 'Quest', 'Saga', 'Odyssey', 'Tactics', 'Racer', 'Souls', 'Frontier', 'Chronicles', 'Arena', 'Empire', 'Drift', 'Protocol', 'Hunter'];
+const MANY = Array.from({ length: 150 }, (_, i) => overview([3100000000 + i, `${WORDS[i % 16]} ${NOUNS[(i * 7) % 14]} ${['', 'II', '3', 'Origins', 'Remastered'][i % 5]} ${i}`.replace(/\s+/g, ' ')]));
+MANY.forEach((o: any) => all.set(o.appid, o));
+
 function App() {
   const path = usePath(), modal = useModal(), toasts = useToasts();
   const [, more] = useState(0); useEffect(() => { w.redraw = () => more((n) => n + 1); }, []);
@@ -58,7 +63,7 @@ function App() {
   const [, view] = path.split('?');
   return <>
     <header><span>{Page || path === '/library/home' ? '' : 'Library'}</span><time>9:41 PM</time></header>
-    <div id="stage">{game ? <GamePage key={game[1]} id={Number(game[1])} /> : Page ? <Page /> : path.startsWith('/library/home') ? <HomePage key={String(w.patches.has('/library/home'))} /> : <div className="grid">{GAMES.map((g) => <Tile key={g[0]} app={all.get(g[0])} context={{}} />)}</div>}</div>
+    <div id="stage">{game ? <GamePage key={game[1]} id={Number(game[1])} /> : Page ? <Page /> : path === '/many' ? <div className="grid">{MANY.map((o: any) => <Tile key={o.appid} app={o} context={{}} />)}</div> : path.startsWith('/library/home') ? <HomePage key={String(w.patches.has('/library/home'))} /> : <div className="grid">{GAMES.map((g) => <Tile key={g[0]} app={all.get(g[0])} context={{}} />)}</div>}</div>
     {view?.startsWith('menu') && <div className="veil"><GameMenu overview={all.get(Number(view.slice(5)))} /></div>}
     {view === 'quick' && <aside><div className="rail">{w.plugin.icon}</div><div className="qam">{w.plugin.titleView}{w.plugin.content}</div></aside>}
     {modal && <div className="veil">{modal}</div>}

@@ -3,14 +3,14 @@ import { ButtonItem, DialogButton, Focusable, Navigation, PanelSection, PanelSec
 import { useEffect, useState } from 'react';
 import { FaChartBar, FaPause, FaPlay, FaSlidersH } from 'react-icons/fa';
 import { api, type Glance, type Running, type Said as Parts, type Session, type Tidy, type Timer } from '../lib/api';
-import { refresh, useLibrary, useRead, useVestigo } from '../lib/store';
+import { refresh, useNamed, useVestigo } from '../lib/store';
 import { clock, plural, STATUS, time, when } from '../lib/words';
 import { Bars } from './charts';
 import { Bar, Muted } from './bits';
 import { useGame } from './GameCard';
 import { standing } from './GameTiles';
 import { StoryTrack } from './parts';
-import { openGame } from './open';
+import { openGame, openPick } from './open';
 import { Said, standsAlone } from './Said';
 import { PlayRow, useNext, Waiting } from './plays';
 
@@ -29,8 +29,8 @@ function useSeconds(from: number, on: boolean) {
   return at.from + Math.floor((at.now - at.since) / 1000);
 }
 
-function Now({ game, pause }: { game: Running; pause: boolean }) {
-  const seconds = useSeconds(game.seconds, !game.paused);
+function Now({ game, pause, on }: { game: Running; pause: boolean; on: boolean }) {
+  const seconds = useSeconds(game.seconds, on && !game.paused);
   const [error, setError] = useState('');
   const known = useGame(game);
   const g = known?.matched ? known : null;
@@ -51,8 +51,8 @@ function Now({ game, pause }: { game: Running; pause: boolean }) {
   </div></PanelSectionRow>;
 }
 
-function Today({ seen }: { seen: number }) {
-  const { data, error } = useRead<Glance>(() => api.read('glance'), [seen]);
+function Today({ on }: { on: boolean }) {
+  const { data, error } = useNamed<Glance>('glance', null, { on, fresh: 60 });
   if (!data) return error ? <PanelSectionRow><Muted>{error}</Muted></PanelSectionRow> : null;
   return <PanelSectionRow><div style={{ padding: '4px 0' }}>
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
@@ -70,19 +70,20 @@ function Today({ seen }: { seen: number }) {
   </div></PanelSectionRow>;
 }
 
-function Next() {
-  const { picks, loading, error } = useNext(null);
+function Next({ on }: { on: boolean }) {
+  const { picks, loading, error } = useNext(null, on);
   if (!picks.length) return <PanelSectionRow><Muted>{error ?? (loading ? 'Looking…' : 'Nothing to suggest yet.')}</Muted></PanelSectionRow>;
   return <>{picks.slice(0, 3).map((p) => <PanelSectionRow key={p.game_id}>
-    <DialogButton style={row} disabled={!p.appid} onClick={() => go(`/library/app/${p.appid}`)}><PlayRow title={p.title} cover={p.cover_url} note={p.here ? `Installed. ${p.reasons[0]?.text ?? ''}` : p.reasons[0]?.text ?? ''} /></DialogButton></PanelSectionRow>)}</>;
+    <DialogButton style={row} onClick={() => openPick(p)}><PlayRow title={p.title} cover={p.cover_url} note={p.here ? `Installed. ${p.reasons[0]?.text ?? ''}` : p.reasons[0]?.text ?? ''} /></DialogButton></PanelSectionRow>)}</>;
 }
 
-export function TimerBox({ seen }: { seen: number }) {
-  const { data, error, again } = useRead<Timer>(() => api.read('timer'), [seen]);
+export function TimerBox({ on }: { on: boolean }) {
+  const { data, error, again } = useNamed<Timer>('timer', null, { on, fresh: 0 });
   const [note, setNote] = useState('');
   const running = data?.running ? data : null;
-  const seconds = useSeconds(running?.seconds ?? 0, !!running && !running.paused);
-  const act = async (what: string) => { const r = await api.timer(what, { id: running?.id }); setNote(r.ok ? (what === 'stop' ? 'Logged.' : '') : r.error); again(); };
+  const seconds = useSeconds(running?.seconds ?? 0, on && !!running && !running.paused);
+  const [busy, setBusy] = useState(false);
+  const act = async (what: string) => { if (busy) return; setBusy(true); const r = await api.timer(what, { id: running?.id }); setBusy(false); setNote(r.ok ? (what === 'stop' ? 'Logged.' : '') : r.error); again(); };
   if (!data) return <Muted>{error ?? ''}</Muted>;
   if (!running) return <Muted>{note || 'No timer is running. Open a game\'s Vestigo card to start one.'}</Muted>;
   return <div>
@@ -96,26 +97,26 @@ export function TimerBox({ seen }: { seen: number }) {
   </div>;
 }
 
-function Recent({ seen }: { seen: number }) {
-  const { data, error } = useRead<{ items: Session[] }>(() => api.read('sessions'), [seen]);
+function Recent({ on }: { on: boolean }) {
+  const { data, error } = useNamed<{ items: Session[] }>('sessions', null, { on });
   if (!data?.items.length) return <PanelSectionRow><Muted>{error ?? (data ? 'Nothing played yet.' : '')}</Muted></PanelSectionRow>;
   return <>{data.items.slice(0, 4).map((s) => <PanelSectionRow key={s.id}><div style={{ padding: '4px 0' }}><PlayRow title={s.title} cover={s.cover_url} note={when(s.started_at ?? s.window_start)} side={time(s.minutes)} /></div></PanelSectionRow>)}</>;
 }
 
-function Fact({ seen }: { seen: number }) {
-  const { data } = useRead<{ findings: { id: string; title: string; parts: Parts }[] }>(() => api.read('findings'), [seen]);
+function Fact({ on }: { on: boolean }) {
+  const { data } = useNamed<{ findings: { id: string; title: string; parts: Parts }[] }>('findings', null, { on, fresh: 900 });
   const [turn] = useState(() => Math.floor(Math.random() * 1000));
   const list = data?.findings.filter(standsAlone) ?? [];
-  const f = list.length ? list[(turn + seen) % list.length] : null;
+  const f = list.length ? list[turn % list.length] : null;
   return f && <PanelSection title="Did you know"><PanelSectionRow><div style={{ padding: '10px 12px', borderRadius: 8, background: 'linear-gradient(120deg, rgba(118,86,255,.3), rgba(15,163,199,.16))' }}>
     <b style={{ fontSize: 14 }}>{f.title}</b><div style={{ fontSize: 13, lineHeight: '18px', color: '#c9d0dd', marginTop: 3 }}><Said parts={f.parts} /></div></div></PanelSectionRow></PanelSection>;
 }
 
-function TidyUp({ seen }: { seen: number }) {
-  const { data } = useRead<{ items: Tidy[] }>(() => api.read('tidy'), [seen]);
+function TidyUp({ on }: { on: boolean }) {
+  const { data } = useNamed<{ items: Tidy[] }>('tidy', null, { on, fresh: 300 });
   const [done, setDone] = useState<number[]>([]);
   const [error, setError] = useState('');
-  const t = data?.items.find((i) => !done.includes(i.game_id));
+  const t = data?.items.find((i) => STATUS[i.status] && !done.includes(i.game_id));
   if (!t) return null;
   const yes = async () => { const r = await api.change(t.game_id, { status: t.status }); setError(r.ok ? '' : r.error); if (r.ok) setDone([...done, t.game_id]); };
   return <PanelSection title="Is this right?"><PanelSectionRow>
@@ -128,9 +129,7 @@ function TidyUp({ seen }: { seen: number }) {
 export function QuickMenu() {
   const state = useVestigo();
   const visible = useQuickAccessVisible();
-  const library = useLibrary();
-  const [seen, setSeen] = useState(0);
-  useEffect(() => { if (visible) { refresh(); setSeen((n) => n + 1); } }, [visible, library]);
+  useEffect(() => { if (visible) refresh(); }, [visible]);
   if (!state) return null;
   const f = state.features;
   const waits = state.plays.some((p) => p.state !== 'sent');
@@ -139,15 +138,16 @@ export function QuickMenu() {
       <PanelSectionRow><ButtonItem layout="below" onClick={() => go('/vestigo/server')}>Connect Vestigo</ButtonItem></PanelSectionRow></PanelSection>}
     {state.refused && <PanelSection title="Not connected"><PanelSectionRow><Muted>Your server no longer takes this Deck's key.</Muted></PanelSectionRow>
       <PanelSectionRow><ButtonItem layout="below" onClick={() => go('/vestigo/server')}>Connect again</ButtonItem></PanelSectionRow></PanelSection>}
-    {f.quick_now && !!state.running.length && <PanelSection title="Playing now">{state.running.map((g) => <Now key={g.appid} game={g} pause={f.quick_pause} />)}</PanelSection>}
+    {state.server && !state.refused && state.online === false && <PanelSection><PanelSectionRow><Muted style={{ color: '#ffd9a8' }}>Vestigo can't be reached right now. This is what it said last. What you play is kept and sent later.</Muted></PanelSectionRow></PanelSection>}
+    {f.quick_now && !!state.running.length && <PanelSection title="Playing now">{state.running.map((g) => <Now key={g.appid} game={g} pause={f.quick_pause} on={visible} />)}</PanelSection>}
     {waits && <PanelSection title="Your plays"><PanelSectionRow><Waiting /></PanelSectionRow></PanelSection>}
     {state.server && !state.refused && <>
-      {f.quick_today && <PanelSection title="This week"><Today seen={seen} /></PanelSection>}
-      {f.quick_next && <PanelSection title="Play next"><Next /></PanelSection>}
-      {f.quick_fact && <Fact seen={seen} />}
-      {f.quick_tidy && state.server.writes && <TidyUp seen={seen} />}
-      {f.quick_timer && <PanelSection title="Timer"><PanelSectionRow><TimerBox seen={seen} /></PanelSectionRow></PanelSection>}
-      {f.quick_recent && <PanelSection title="Last plays"><Recent seen={seen} /></PanelSection>}
+      {f.quick_today && <PanelSection title="This week"><Today on={visible} /></PanelSection>}
+      {f.quick_next && <PanelSection title="Play next"><Next on={visible} /></PanelSection>}
+      {f.quick_fact && <Fact on={visible} />}
+      {f.quick_tidy && state.server.writes && <TidyUp on={visible} />}
+      {f.quick_timer && <PanelSection title="Timer"><PanelSectionRow><TimerBox on={visible} /></PanelSectionRow></PanelSection>}
+      {f.quick_recent && <PanelSection title="Last plays"><Recent on={visible} /></PanelSection>}
     </>}
     <PanelSection>
       <PanelSectionRow><Focusable flow-children="row" style={{ display: 'flex', gap: 8 }}>

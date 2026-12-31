@@ -1,5 +1,7 @@
-import { afterPatch, findInReactTree } from '@decky/ui';
+import { afterPatch } from '@decky/ui';
 import { tileOf } from '../lib/steam';
+import { getState } from '../lib/store';
+import { nearest } from '../lib/tree';
 import { findTile, isTileImage } from '../lib/tiles';
 import { Badge } from '../ui/Badge';
 import { Safe } from '../ui/bits';
@@ -8,9 +10,11 @@ const KEY = 'vestigo-badge';
 
 export function addBadge(props: any, ret: any): any {
   try {
+    const f = getState()?.features;
+    if (f && !f.badges && !f.badge_hours) return ret;
     const tile = tileOf(props?.app);
     if (!tile) return ret;
-    const box = findInReactTree(ret, (x: any) => Array.isArray(x?.props?.children) && x.props.children.some(isTileImage));
+    const box = nearest(ret, (x) => Array.isArray(x?.props?.children) && x.props.children.some(isTileImage));
     if (box && !box.props.children.some((c: any) => c?.key === KEY)) {
       box.props.children.push(<Safe key={KEY} name="cover"><Badge tile={tile} /></Safe>);
     }

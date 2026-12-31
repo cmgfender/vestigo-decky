@@ -1,6 +1,7 @@
 """Every switch, and what it is set to until you change it."""
 
 SWITCHES = {
+    "light": False,          # Potato mode: no big pictures, no colours from them, no motion
     # game pages
     "page": True,            # the Vestigo card on a game's page
     "page_time": True,       # your time in it, on every platform

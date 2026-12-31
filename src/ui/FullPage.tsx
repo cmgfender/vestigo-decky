@@ -1,14 +1,15 @@
 import { DialogButton, Field, Focusable, Navigation, SidebarNavigation } from '@decky/ui';
 import { type ReactNode, useState } from 'react';
 import { FaBars, FaBook, FaCalendarAlt, FaChartBar, FaLayerGroup, FaSearch, FaTrophy, FaClock, FaGamepad, FaHistory, FaImages, FaLightbulb, FaPlayCircle, FaServer, FaSlidersH } from 'react-icons/fa';
-import { api, type Session, type Stats } from '../lib/api';
-import { useLibrary, useRead, useVestigo } from '../lib/store';
+import { type Session, type Stats } from '../lib/api';
+import { useNamed, useVestigo } from '../lib/store';
 import { time, when } from '../lib/words';
-import { Muted, Safe } from './bits';
+import { Muted, Safe, Wait } from './bits';
 import { Bars, Heatmap } from './charts';
 import { Server } from './Connect';
 import { PlayRow, useNext, Waiting } from './plays';
 import { InsightsPage, LibraryPage, SeriesPage, Tabs, TrophiesPage, YearPage } from './pages';
+import { openPick } from './open';
 import { TimerBox } from './QuickMenu';
 import { Everything, Switches } from './switches';
 
@@ -22,14 +23,13 @@ const Big = ({ value, note }: { value: string; note: string }) => <div style={{ 
 
 function StatsPage() {
   const [range, setRange] = useState<'week' | 'month' | 'year'>('month');
-  const version = useLibrary();
-  const { data, error } = useRead<Stats>(() => api.read('stats', range), [range, version]);
-  const heat = useRead<{ year: number; days: Record<string, number> }>(() => api.read('heatmap'), [version]);
+  const { data, error, loading, again } = useNamed<Stats>('stats', range);
+  const heat = useNamed<{ year: number; days: Record<string, number> }>('heatmap', null, { fresh: 300 });
   const label = (k: string, i: number) => range === 'year' ? new Date(`${k.slice(0, 7)}-15T12:00:00`).toLocaleDateString(undefined, { month: 'short' })
     : range === 'week' ? new Date(`${k}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short' }) : i % 5 === 0 ? String(Number(k.slice(8))) : '';
   return <>
     <Tabs options={[['week', 'This week'], ['month', 'This month'], ['year', 'This year']]} value={range} set={setRange} />
-    {error && <Muted>{error}</Muted>}
+    <Wait loading={loading} error={error} again={again} />
     {data && <>
       <div style={{ display: 'flex', gap: 10, marginBottom: 14 }}><Big value={time(data.total_minutes)} note="played" /><Big value={String(data.games_played)} note={data.games_played === 1 ? 'game' : 'games'} /><Big value={String(data.days_played)} note={data.days_played === 1 ? 'day played' : 'days played'} /></div>
       <Field focusable padding="compact" bottomSeparator="none" childrenLayout="below" label=""><Bars height={96} rows={data.series} label={label} /></Field>
@@ -41,23 +41,21 @@ function StatsPage() {
 
 function NextPage() {
   const [minutes, setMinutes] = useState(0);
-  const { picks, loading, error } = useNext(minutes || null);
+  const { picks, loading, error, again } = useNext(minutes || null);
   return <>
     <Tabs options={[[0, 'Any time'], [30, '30 min'], [60, '1 hour'], [120, '2 hours']]} value={minutes} set={setMinutes} />
-    {error && <Muted>{error}</Muted>}
+    <Wait loading={false} error={error} again={again} />
     {!picks.length && !error && <Muted>{loading ? 'Looking…' : 'Nothing fits. Try another length.'}</Muted>}
     <Focusable style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>{picks.map((p) => (
-      <DialogButton key={p.game_id} style={{ padding: '10px 14px', width: '100%' }} disabled={!p.appid} onClick={() => Navigation.Navigate(`/library/app/${p.appid}`)}>
+      <DialogButton key={p.game_id} style={{ padding: '10px 14px', width: '100%' }} onClick={() => openPick(p)}>
         <PlayRow big title={p.title} cover={p.cover_url} note={p.reasons.slice(0, 2).map((r) => r.text).join('. ')} side={p.here ? 'Installed' : p.appid ? 'In your library' : 'Not on Steam'} />
       </DialogButton>))}</Focusable>
   </>;
 }
 
 function PlaysPage() {
-  const version = useLibrary();
-  const plays = useVestigo()?.plays ?? [];
-  const { data, error } = useRead<{ items: Session[] }>(() => api.read('sessions'), [version, plays.length]);
-  return <><Waiting /><div style={{ height: 8 }} />{error && <Muted>{error}</Muted>}
+  const { data, error, loading, again } = useNamed<{ items: Session[] }>('sessions');
+  return <><Waiting /><div style={{ height: 8 }} /><Wait loading={loading} error={error} again={again} />
     {data?.items.map((s) => <Field key={s.id} focusable padding="compact" childrenLayout="below"><PlayRow title={s.title} cover={s.cover_url} note={when(s.started_at ?? s.window_start)} side={time(s.minutes)} /></Field>)}
     {data && !data.items.length && <Muted>Nothing played yet.</Muted>}</>;
 }
@@ -75,7 +73,7 @@ export function FullPage() {
     page('series', 'Series', <FaLayerGroup />, <NeedServer><SeriesPage /></NeedServer>),
     page('next', 'Play next', <FaLightbulb />, <NeedServer><NextPage /></NeedServer>),
     page('plays', waits ? `Plays (${waits})` : 'Plays', <FaHistory />, <NeedServer><PlaysPage /></NeedServer>),
-    page('timer', 'Timer', <FaClock />, <NeedServer><TimerBox seen={0} /></NeedServer>),
+    page('timer', 'Timer', <FaClock />, <NeedServer><TimerBox on /></NeedServer>),
     'separator',
     page('switches', 'All switches', <FaSlidersH />, <Everything />),
     page('pages', 'Game pages', <FaGamepad />, <Switches group="page" />),

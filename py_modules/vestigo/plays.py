@@ -33,28 +33,31 @@ class Plays:
         if rule is False:
             return None
         play = {"id": uuid.uuid4().hex, **s, "state": "ask" if ask and rule is None else "queued", "error": None}
-        self.rows.append(play)
-        self.file.save()
+        with self.file.lock:  # (another thread may be sending and tidying the list)
+            self.rows.append(play)
+            self.file.save()
         return play
 
     def answer(self, appid, log):
         """Log this game from now on, or never. Its waiting plays go the same way."""
         self.rules.data.setdefault(str(appid), {})["log"] = bool(log)
         self.rules.save()
-        for p in self.rows:
-            if p["appid"] == int(appid) and p["state"] == "ask":
-                p["state"] = "queued"
-        if not log:
-            self.rows[:] = [p for p in self.rows if p["appid"] != int(appid) or p["state"] == "sent"]
-        self.file.save()
+        with self.file.lock:
+            for p in self.rows:
+                if p["appid"] == int(appid) and p["state"] == "ask":
+                    p["state"] = "queued"
+            if not log:
+                self.rows[:] = [p for p in self.rows if p["appid"] != int(appid) or p["state"] == "sent"]
+            self.file.save()
 
     def ask_again(self, appid):
         self.rules.data.get(str(appid), {}).pop("log", None)
         self.rules.save()
 
     def drop(self, play_id):
-        self.rows[:] = [p for p in self.rows if p["id"] != play_id or p["state"] == "sent"]
-        self.file.save()
+        with self.file.lock:
+            self.rows[:] = [p for p in self.rows if p["id"] != play_id or p["state"] == "sent"]
+            self.file.save()
 
     def retry(self, play_id):
         for p in self.rows:
@@ -97,10 +100,11 @@ class Plays:
         return sent
 
     def trim(self):
-        done = [p for p in self.rows if p["state"] == "sent"]
-        old = {p["id"] for p in done[:-KEEP_SENT]}
-        self.rows[:] = [p for p in self.rows if p["id"] not in old]
-        self.file.save()
+        with self.file.lock:
+            done = [p for p in self.rows if p["state"] == "sent"]
+            old = {p["id"] for p in done[:-KEEP_SENT]}
+            self.rows[:] = [p for p in self.rows if p["id"] not in old]
+            self.file.save()
 
 
 __all__ = ["Plays", "Offline"]

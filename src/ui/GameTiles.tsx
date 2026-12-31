@@ -40,18 +40,18 @@ function Months({ rows }: { rows: { key: string; minutes: number }[] }) {
 
 export function GameTiles({ tile, game: g, about, f }: { tile: Tile; game: Known; about: About | null; f: Features }) {
   const [focused, setFocused] = useState(false);
-  const tint = useTint(tile.steam ? tile.appid : coverApp(g.cover_url), f.page_tint);
+  const tint = useTint(tile.steam ? tile.appid : coverApp(g.cover_url), f.page_tint && !f.light);
   const [easiest, setEasiest] = useState<Unlock>();
   const open = f.page_tip && f.page_achievements && !g.stale && !!g.achievements && g.achievements.unlocked < g.achievements.total;
   useEffect(() => {
     let live = true;
-    if (open) api.unlocks(g.id).then((r) => { if (live && r.ok) setEasiest(r.data.easiest[0]); }).catch(() => {});
-    return () => { live = false; };
+    const t = open && setTimeout(() => api.unlocks(g.id).then((r) => { if (live && r.ok) setEasiest(r.data.easiest[0]); }).catch(() => {}), 500);
+    return () => { live = false; if (t) clearTimeout(t); };
   }, [g.id, g.achievements?.unlocked, open]);
   const lines = f.page_tip ? tips(g, open ? easiest : undefined) : [];
   const boxes: ReactNode[] = [];
   const rank = g.story?.standing;
-  if (f.page_time) boxes.push(<Box key="time" title="Your time" side={rank && g.minutes > 0 && rank.rank <= 10 ? (rank.rank === 1 ? 'most played' : `${nth(rank.rank)} most played`) : undefined} grow={1.15}>
+  if (f.page_time) boxes.push(<Box key="time" title="Your time" side={rank?.rank && g.minutes > 0 && rank.rank <= 10 ? (rank.rank === 1 ? 'most played' : `${nth(rank.rank)} most played`) : undefined} grow={1.15}>
     <div style={big}>{g.minutes ? time(g.minutes) : 'Not played'}</div>
     <End>{g.minutes ? <Platforms copies={g.copies ?? []} /> : <div style={small}>on any platform</div>}</End></Box>);
   const s = f.page_left && standing(g);
@@ -86,7 +86,7 @@ export function GameTiles({ tile, game: g, about, f }: { tile: Tile; game: Known
     style={{ position: 'relative', zIndex: 2, boxSizing: 'border-box', padding: '12px 24px', cursor: 'pointer', color: '#fff', overflow: 'hidden',
       background: `radial-gradient(120% 220% at 0% 0%, ${tint.mid}, transparent 60%), linear-gradient(100deg, ${tint.deep}, #10151f 80%)`, boxShadow: focused ? 'inset 0 0 0 3px #fff' : `inset 0 2px 0 ${tint.glow}` }}>
     <div style={{ display: 'flex', gap: 10 }}>{boxes}</div>
-    <div style={{ display: 'flex', alignItems: 'center', gap: 22, marginTop: lines.length ? 9 : 0, height: lines.length ? 20 : 0, overflow: 'hidden', whiteSpace: 'nowrap', fontSize: 13 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 22, marginTop: f.page_tip ? 9 : 0, height: f.page_tip ? 20 : 0, overflow: 'hidden', whiteSpace: 'nowrap', fontSize: 13 }}>
       {!!lines.length && <><span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontWeight: 700, color: tint.glow }}><Mark size={16} />Vestigo</span>
         {lines.map((t) => <span key={t.id} style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}><FaBolt size={10} style={{ color: tint.glow, marginRight: 6 }} /><span style={{ color: '#b9c1d0' }}>{t.name}</span> <b>{t.text}</b></span>)}</>}
       {g.stale && <span style={{ marginLeft: 'auto', color: '#fbbf24' }}>Offline, as last seen</span>}

@@ -24,7 +24,8 @@ class JsonFile:
             except OSError:
                 pass
 
-    def save(self):
+    def save(self, hard=True):
+        """hard: on the card before going on. Not for what is written again in a minute: waiting for a slow card costs a frame."""
         with self.lock:
             text = json.dumps(self.data, ensure_ascii=False)
             os.makedirs(os.path.dirname(self.path), exist_ok=True)
@@ -33,5 +34,6 @@ class JsonFile:
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 f.write(text)
                 f.flush()
-                os.fsync(f.fileno())
+                if hard:
+                    os.fsync(f.fileno())
             os.replace(tmp, self.path)

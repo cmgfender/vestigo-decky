@@ -17,6 +17,13 @@ Each of these has its own switch, and works the moment you flip it.
 - **Quick menu:** the running game with a pause button, this week, what to play next, something about how you play, a status to confirm with one press, a timer and your last plays.
 - **Full screen:** stats, year in review, trophies and milestones, insights, your games by status, your series, suggestions by the time you have, every switch.
 
+## For a slow device or a slow network
+
+- With no game running, nothing is written to disk and nobody is asked anything until you open something.
+- While you play, the running game is written down once a minute, and your library is never read.
+- What was read before is drawn at once and brought up to date behind it.
+- **Potato mode**, at the top of All switches, leaves out the big pictures, achievement pictures, the colours taken from pictures, and all motion.
+
 ## Install
 
 1. Decky settings, General: turn on Developer mode.
@@ -42,5 +49,9 @@ With a password on the server, type it once: the plugin makes itself a key and d
 `npm ci`, then `npm run package` makes `out/vestigo-decky.zip`.
 
 - `python3 tests/test_unit.py`: the background part by itself.
+- `python3 tests/test_background.py`: what it does while nobody looks, and when the server goes away.
 - `VESTIGO_SERVER=/path/to/playtracker python3 tests/test_server.py`: against a real server.
 - `VESTIGO_URL=http://… node tests/preview/check.mjs`: every screen and switch in a stand-in Steam. It changes that server, so use a throwaway one.
+- `node tests/preview/rough.mjs`: a slow server, one that goes away, Potato mode, a big library.
+- `node tests/preview/sweep.mjs`: opens many games in a row and says which ones trip.
+- `python3 tests/bench.py` and `node tests/preview/bench.mjs`: what it costs. Add `SLOW=10`, `LIGHT=1` (Potato mode) or `OFF=1` to the second.

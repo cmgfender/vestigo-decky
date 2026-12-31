@@ -4,7 +4,7 @@ export type Status = 'unset' | 'backlog' | 'playing' | 'paused' | 'beaten' | 'co
 export type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
 export interface Features {
-  page: boolean; page_time: boolean; page_left: boolean; page_achievements: boolean; page_status: boolean; page_history: boolean; page_reviews: boolean; page_size: 'full' | 'slim'; page_tip: boolean; page_tint: boolean; home: boolean; badge_hours: boolean; celebrate: boolean; quick_fact: boolean; quick_tidy: boolean; page_proton: boolean; page_players: boolean;
+  page: boolean; page_time: boolean; page_left: boolean; page_achievements: boolean; page_status: boolean; page_history: boolean; page_reviews: boolean; page_size: 'full' | 'slim'; light: boolean; page_tip: boolean; page_tint: boolean; home: boolean; badge_hours: boolean; celebrate: boolean; quick_fact: boolean; quick_tidy: boolean; page_proton: boolean; page_players: boolean;
   badges: boolean; badge_backlog: boolean; menu: boolean;
   log_other: boolean; ask_first: boolean; log_steam: boolean; sync_after: boolean; summary: boolean; breaks: boolean; limit: boolean;
   quick_now: boolean; quick_today: boolean; quick_next: boolean; quick_timer: boolean; quick_recent: boolean; quick_pause: boolean;
@@ -26,14 +26,15 @@ export interface State {
   features: Features; plays: Play[]; never: { appid: number; name: string }[]; running: Running[];
 }
 
-export interface Standing { rank: number; of: number; share: number }
-export interface Span { first_day: string; last_day: string; first_estimated: boolean; days: number; months: number; busiest: { key: string; minutes: number } | null }
+export interface Standing { rank: number | null; of: number; share: number }
+export interface Span { first_day: string | null; last_day: string; first_estimated: boolean; days: number; months: number; busiest: { key: string; minutes: number } | null }
 export interface Chapter { id: string; title: string; parts: Said }
 export interface Unlock { name: string; about: string | null; icon: string | null; at: number | null; rarity: number | null }
-export interface Series { id: string; name: string; position: number | null; of: number; mainline: { total: number; owned: number; played: number; finished: number }; prev: { title: string; year: number | null } | null; next: { title: string; year: number | null; state?: string } | null }
+export interface Series { id: string; name: string; position: number | null; of: number; mainline: { total: number; owned: number; played: number; finished: number } | null; prev: { title: string; year: number | null } | null; next: { title: string; year: number | null; state?: string } | null }
 /** Text with its numbers, games and days marked, as Vestigo writes it. */
-export type Said = (string | { b: string } | { g: number; t: string } | { d: string; p: 'day' | 'month' | 'year' })[];
+export type Said = (string | { b: string } | { g: number; t: string } | { l: string; t: string } | { d: string; p: 'day' | 'month' | 'year' })[];
 export interface Kept { id: number; title: string; status: Status; minutes: number; rating: number | null; favorite: boolean; cover_url: string | null }
+export interface Shelf { counts: Partial<Record<Status, number>>; total: number; items: Kept[] }
 export interface YearStats {
   year: number; total_minutes: number; sessions: number; games_played: number; days_played: number; new_games: number; finished: number; longest_streak: number;
   top_games: { game_id: number; title: string; cover_url: string | null; minutes: number }[]; months: { month: string; minutes: number }[];
@@ -47,7 +48,7 @@ export interface Trophies {
 }
 export type Metal = 'bronze' | 'silver' | 'gold' | 'platinum';
 export interface Milestones { total: number; reached: { id: string; text: string; grade: Metal; day: string; precision: string; notable: boolean }[]; coming: { id: string; text: string; grade: Metal; percent: number }[] }
-export interface SeriesRow { id: string; name: string; minutes: number; games: number; mainline: { total: number; owned: number; played: number; finished: number }; next: { title: string; year: number | null } | null; covers: string[] }
+export interface SeriesRow { id: string; name: string; minutes: number; games: number; mainline: { total: number; owned: number; played: number; finished: number } | null; next: { title: string; year: number | null } | null; covers: string[] }
 export interface Tidy { game_id: number; title: string; cover_url: string | null; status: Status; why: string }
 export interface Forecast { available: boolean; percent?: number; remaining_minutes?: number; weekly_minutes?: number; finish_day?: string | null; expected_minutes?: number; state?: 'past' | 'idle' | 'playing'; text?: string }
 export interface Known {
@@ -98,7 +99,7 @@ export const api = {
   add: callable<[appid: number, name: string], Answer<{ id: number; title: string }>>('add_game'),
   search: callable<[text: string], Answer<Found[]>>('search'),
   choose: callable<[appid: number, game: Found | null], Answer<null>>('choose_game'),
-  read: callable<[what: string, arg?: string | number | null], Answer<any>>('read'),
+  read: callable<[what: string, arg?: string | number | null | { status: string | null; first: number; many: number }], Answer<any>>('read'),
   timer: callable<[action: string, body: Record<string, unknown>], Answer<any>>('timer'),
   sync: callable<[], Answer<{ started: number }>>('sync_now'),
   answer: callable<[appid: number, log: boolean], Answer<null>>('answer_play'),

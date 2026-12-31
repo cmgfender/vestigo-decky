@@ -3,7 +3,8 @@
  * and nothing at all when the shape is new) comes from Game Glance (MIT, see THIRD_PARTY_LICENSES.md).
  */
 import { routerHook } from '@decky/api';
-import { afterPatch, findInReactTree } from '@decky/ui';
+import { afterPatch } from '@decky/ui';
+import { nearest } from '../lib/tree';
 import { Safe } from '../ui/bits';
 import { HomeRow } from '../ui/HomeRow';
 
@@ -14,7 +15,7 @@ const isRecents = (x: any) => !!x?.props && 'autoFocus' in x.props && 'showBackg
 /** Our row right after the recent games, once. */
 export function addRow(tree: any): any {
   try {
-    const box = findInReactTree(tree, (x: any) => Array.isArray(x?.props?.children) && x.props.children.some(isRecents));
+    const box = nearest(tree, (x) => Array.isArray(x?.props?.children) && x.props.children.some(isRecents));
     const list: any[] | undefined = box?.props.children;
     if (list && !list.some((c) => c?.key === KEY)) list.splice(list.findIndex(isRecents) + 1, 0, <Safe key={KEY} name="home"><HomeRow /></Safe>);
   } catch (e) { console.warn('[Vestigo] Home stays as Steam draws it', e); }

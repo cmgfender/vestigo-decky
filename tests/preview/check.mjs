@@ -32,7 +32,15 @@ try {
   await go('/library/app/3000000001'); await p.waitForTimeout(500); ok('no server, not from Steam: no card', !(await p.locator(card).count()));
   await go('/x?quick'); await see('Start here'); await p.getByText('Connect Vestigo').click(); await see('Address'); ok('quick menu leads to the setup', true);
   await p.getByText('Look again').waitFor();
-  await p.locator('input[type=text]').fill('127.0.0.1:1'); await p.getByRole('button', { name: 'Connect', exact: true }).click(); await p.waitForTimeout(1200);
+  await p.locator('input[type=text]').fill('127.0.0.1:2');
+  await p.getByRole('button', { name: 'Use API key' }).click();
+  await p.locator('input[type=password]').fill('example-only');
+  await p.locator('input[type=text]').fill('127.0.0.1:1');
+  ok('changing servers clears the key and resets sign-in', !(await p.locator('input[type=password]').count()));
+  await p.getByRole('button', { name: 'Use API key' }).click();
+  ok('a new connection starts with an empty key', !(await p.locator('input[type=password]').inputValue()));
+  await p.getByRole('button', { name: 'Back', exact: true }).click();
+  await p.getByRole('button', { name: 'Connect', exact: true }).click(); await p.waitForTimeout(1200);
   ok('a wrong address is said, not hung', await p.getByRole('button', { name: 'Connect', exact: true }).isEnabled());
   console.log('   says:', (await p.locator('main').innerText()).split('\n').slice(3, 12).join(' | '));
   await p.locator('input[type=text]').fill(url); await p.getByRole('button', { name: 'Connect', exact: true }).click(); await see('Connected'); ok('connects', true);
@@ -83,7 +91,7 @@ try {
   await p.evaluate(() => window.run(3000000002)); await p.waitForTimeout(900); await call('_shift', 3000000002, 25 * 60_000);
   await go('/x?quick'); await see('0:25:'); ok('the running game counts in the quick menu', true);
   await p.getByRole('button', { name: 'Pause' }).click(); await see('can\'t be paused'); ok('a pause that is not possible is said', true);
-  await p.evaluate(() => window.run()); await see('Log Chrono Trigger?'); await p.locator('.toast').click(); await p.locator('.modal').getByText('Yes, log it').click(); await p.waitForTimeout(1500);
+  await p.evaluate(() => window.run()); await see('Log Chrono Trigger?'); await p.locator('.toast').click(); await p.locator('.modal').getByRole('switch', { name: 'Remember for this game' }).click(); await p.locator('.modal').getByText('Always log').click(); await p.waitForTimeout(1500);
   const chrono = (await (await fetch(`${url}/api/v1/games?q=chrono`)).json()).items[0]; ok('answered yes: logged on the server', chrono?.minutes === 25);
   await p.evaluate(() => window.run(3000000002)); await p.waitForTimeout(900); await call('_shift', 3000000002, 10 * 60_000); await p.evaluate(() => window.run()); await see('10m played, 35m in all'); ok('then without a question, with the total', true);
 

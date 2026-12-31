@@ -20,12 +20,13 @@ export interface Play {
 }
 export interface Running { appid: number; name: string; steam: boolean; paused: boolean; seconds: number }
 export interface State {
+  connection?: string; // Changes even when two libraries share an address.
   version: string;
   server: { url: string; version: string | null; writes: boolean } | null;
   online: boolean | null; refused: boolean;
   /** Battery saver is at work: its switch is on and the Deck is on its battery. */
   saving: boolean;
-  features: Features; plays: Play[]; never: { appid: number; name: string }[]; running: Running[];
+  features: Features; plays: Play[]; always?: number[]; never: { appid: number; name: string }[]; running: Running[];
 }
 
 export interface Standing { rank: number | null; of: number; share: number }
@@ -83,7 +84,7 @@ export interface Stats {
 export interface Pick { game_id: number; title: string; cover_url: string | null; status: Status; minutes: number; reasons: { id: string; text: string }[]; launch_url: string | null }
 export interface Session { id: number; title: string; cover_url: string | null; platform: string; minutes: number; started_at: number | null; window_start: number | null }
 export type Timer = { running: false } | { running: true; id: string; paused: boolean; seconds: number; title: string; forgotten: boolean };
-export interface Ended { minutes: number; name: string; ask: boolean; logged: boolean; before: number | null; game_id: number | null }
+export interface Ended { minutes: number; name: string; ask: boolean; ask_id: string | null; ask_minutes: number | null; logged: boolean; before: number | null; game_id: number | null }
 
 export const api = {
   state: callable<[], State>('state'),
@@ -92,6 +93,7 @@ export const api = {
   resetFeatures: callable<[], Answer<Features>>('reset_features'),
   find: callable<[], Answer<{ url: string; version: string }[]>>('find_servers'),
   connect: callable<[url: string, password: string, key: string], Answer<{ url: string; version: string; writes: boolean; games: number }>>('connect'),
+  checkConnection: callable<[], Answer<null>>('check_connection'),
   disconnect: callable<[], Answer<null>>('disconnect'),
   statuses: callable<[tiles: [number, string, boolean][]], Record<string, [Status, number]>>('statuses'),
   game: callable<[appid: number, name: string, steam: boolean], Answer<GameInfo>>('game'),
@@ -104,7 +106,9 @@ export const api = {
   read: callable<[what: string, arg?: string | number | null | { status: string | null; first: number; many: number }], Answer<any>>('read'),
   timer: callable<[action: string, body: Record<string, unknown>], Answer<any>>('timer'),
   sync: callable<[], Answer<{ started: number }>>('sync_now'),
-  answer: callable<[appid: number, log: boolean], Answer<null>>('answer_play'),
+  answer: callable<[appid: number, log: boolean, playId: string, remember: boolean], Answer<null>>('answer_play'),
+  setRule: callable<[connection: string, appid: number, name: string, mode: 'default' | 'always' | 'never'], Answer<null>>('logging_rule'),
+  sendWaiting: callable<[connection: string], Answer<null>>('send_waiting'),
   play: callable<[action: 'drop' | 'retry' | 'ask_again', target: string | number], Answer<null>>('play_action'),
   pause: callable<[appid: number, on: boolean], Answer<null>>('pause_game'),
   started: callable<[appid: number, name: string, steam: boolean], void>('game_started'),

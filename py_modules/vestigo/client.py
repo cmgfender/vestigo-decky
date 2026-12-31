@@ -149,12 +149,19 @@ def connect(url, password=None, key=None, name=None):
         raise Refused(0, "No Vestigo server answered at that address. Check it, and that this device is on the same network.", "not_found")
     base = {"url": url, "version": found.get("version")}
     if key:
+        if not key.strip():
+            raise Refused(0, "Enter an API key from your Vestigo settings.", "needs_key")
         c = Client(url, key.strip())
         c.get("/games?limit=1")
         writes = can_write(c)
         return {**base, "token": c.token, "token_id": None, "writes": writes}
     status, _, raw = fetch(url + "/api/v1/auth/status")
-    state = json.loads(raw) if status == 200 else {}
+    try:
+        state = json.loads(raw) if status == 200 else None
+    except ValueError:
+        state = None
+    if not isinstance(state, dict) or "authenticated" not in state:
+        raise Refused(status, "Could not check sign-in. Open Vestigo at this address and check your connection.", "not_found")
     if state.get("household"):
         raise Refused(403, "This server is a Household. Make an API token in your own Vestigo settings and enter it as the key.", "needs_key")
     headers = {}
@@ -172,16 +179,20 @@ def connect(url, password=None, key=None, name=None):
             raise Refused(status, said or "That password was not accepted.", "bad_password")
         cookie = (h.get("Set-Cookie") or "").split(";")[0]
         headers = {"Cookie": cookie}
-    status, _, raw = fetch(url + "/api/v1/tokens", "POST", {"name": name or device.name(), "scope": "full"}, headers)
+    try:
+        status, _, raw = fetch(url + "/api/v1/tokens", "POST", {"name": name or device.name(), "scope": "full"}, headers)
+    finally:
+        if headers:
+            try:
+                fetch(url + "/api/v1/auth/logout", "POST", {}, headers)
+            except Offline:
+                pass
     try:
         made = json.loads(raw)
+        if not isinstance(made, dict):
+            made = {}
     except ValueError:
         made = {}
-    if headers:
-        try:
-            fetch(url + "/api/v1/auth/logout", "POST", {}, headers)
-        except Offline:
-            pass
     if status != 200 or not made.get("token"):
         raise Refused(status, made.get("error") or "Vestigo did not give this device a key.")
     return {**base, "token": made["token"], "token_id": made.get("id"), "writes": True}

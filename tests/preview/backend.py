@@ -31,4 +31,7 @@ class Web(http.server.BaseHTTPRequestHandler):
         self.send_response(204)
         for h in ("origin", "headers"): self.send_header("access-control-allow-" + h, "*")
         self.end_headers()
-http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), Web).serve_forever()
+server = http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), Web)
+if sys.argv[1] == "0":
+    print(server.server_port, flush=True)
+server.serve_forever()

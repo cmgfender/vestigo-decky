@@ -32,7 +32,7 @@ export const SWITCHES: Record<'page' | 'library' | 'play' | 'quick', Switch[]> =
   ],
   play: [
     { key: 'log_other', label: 'Log non-Steam games', about: 'Emulators, Epic, GOG and everything else you added to Steam. Sleep and pauses are left out.' },
-    { key: 'ask_first', under: 'log_other', label: 'Ask before logging a new one', about: 'One question the first time you play it.' },
+    { key: 'ask_first', under: 'log_other', label: 'Ask before logging', about: 'Choose after each play or remember a choice for that game.' },
     { key: 'log_steam', label: 'Log Steam games from here', about: 'Only if your Steam account is not linked in Vestigo. Otherwise the hours would count twice.' },
     { key: 'sync_after', label: 'Update after a Steam game', about: 'Vestigo reads your Steam account shortly after you stop. With live presence on, your server does this by itself and nothing is asked twice.' },
     { key: 'summary', label: 'Summary when you stop', about: 'How long you played, and your total.' },
@@ -87,11 +87,17 @@ export function Switches({ group }: { group: keyof typeof SWITCHES }) {
 }
 
 function Never() {
-  const never = useVestigo()?.never ?? [];
-  if (!never.length) return null;
+  const state = useVestigo();
+  const never = state?.never ?? [];
+  if (!never.length || !state?.connection || !state.server?.writes || state.refused) return null;
+  const connection = state.connection;
+  const restore = async (appid: number, name: string) => {
+    const r = await api.setRule(connection, appid, name, 'default').catch(() => null);
+    if (!r?.ok) toaster.toast({ title: 'Vestigo', body: r?.error ?? 'Couldn’t change logging. Try again.' });
+  };
   return <><Muted style={{ margin: '16px 0 6px' }}>Games you keep out of Vestigo</Muted>
     <Focusable style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>{never.map((n) => (
-      <DialogButton key={n.appid} onClick={() => api.play('ask_again', n.appid)} style={{ display: 'flex', justifyContent: 'space-between' }}><span>{n.name}</span><span style={{ opacity: .7 }}>Log again</span></DialogButton>))}</Focusable></>;
+      <DialogButton key={n.appid} onClick={() => restore(n.appid, n.name)} style={{ display: 'flex', justifyContent: 'space-between' }}><span>{n.name}</span><span style={{ opacity: .7 }}>{state.features.ask_first ? 'Ask again' : 'Log again'}</span></DialogButton>))}</Focusable></>;
 }
 
 export function Everything() {

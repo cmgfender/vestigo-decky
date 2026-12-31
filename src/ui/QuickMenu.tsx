@@ -79,6 +79,7 @@ function Next({ on }: { on: boolean }) {
 }
 
 export function TimerBox({ on }: { on: boolean }) {
+  const writes = useVestigo()?.server?.writes;
   const { data, error, again } = useNamed<Timer>('timer', null, { on, fresh: 0 });
   const [note, setNote] = useState('');
   const running = data?.running ? data : null;
@@ -86,14 +87,14 @@ export function TimerBox({ on }: { on: boolean }) {
   const [busy, setBusy] = useState(false);
   const act = async (what: string) => { if (busy) return; setBusy(true); const r = await api.timer(what, { id: running?.id }); setBusy(false); setNote(r.ok ? (what === 'stop' ? 'Logged.' : '') : r.error); again(); };
   if (!data) return <Muted>{error ?? ''}</Muted>;
-  if (!running) return <Muted>{note || 'No timer is running. Open a game\'s Vestigo card to start one.'}</Muted>;
+  if (!running) return <Muted>{writes ? note || 'No timer is running. Open a game\'s Vestigo card to start one.' : 'No timer is running.'}</Muted>;
   return <div>
     <div style={{ fontWeight: 600 }}>{running.title}</div>
     <div style={{ fontSize: 24, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{clock(seconds)}</div>
-    <Focusable flow-children="row" style={{ display: 'flex', gap: 8, marginTop: 6 }}>
+    {writes && <Focusable flow-children="row" style={{ display: 'flex', gap: 8, marginTop: 6 }}>
       <DialogButton style={{ ...row, flex: 1 }} onClick={() => act(running.paused ? 'resume' : 'pause')}>{running.paused ? 'Resume' : 'Pause'}</DialogButton>
       <DialogButton style={{ ...row, flex: 1 }} onClick={() => act('stop')}>Stop and log</DialogButton>
-    </Focusable>
+    </Focusable>}
     {note && <Muted style={{ marginTop: 6 }}>{note}</Muted>}
   </div>;
 }
@@ -139,10 +140,11 @@ export function QuickMenu() {
       <PanelSectionRow><ButtonItem layout="below" onClick={() => go('/vestigo/server')}>Connect Vestigo</ButtonItem></PanelSectionRow></PanelSection>}
     {state.refused && <PanelSection title="Not connected"><PanelSectionRow><Muted>Your server no longer takes this device's key.</Muted></PanelSectionRow>
       <PanelSectionRow><ButtonItem layout="below" onClick={() => go('/vestigo/server')}>Connect again</ButtonItem></PanelSectionRow></PanelSection>}
-    {state.server && !state.refused && state.online === false && <PanelSection><PanelSectionRow><Muted style={{ color: '#ffd9a8' }}>Vestigo can't be reached right now. This is what it said last. What you play is kept and sent later.</Muted></PanelSectionRow></PanelSection>}
+    {state.server && !state.refused && state.online === false && <PanelSection><PanelSectionRow><Muted style={{ color: '#ffd9a8' }}>Vestigo can't be reached right now. Showing saved data.{state.server.writes && ' Queued plays will sync when you reconnect.'}</Muted></PanelSectionRow></PanelSection>}
+    {state.server && !state.refused && !state.server.writes && <PanelSection><PanelSectionRow><Muted>View only. This key can’t log plays or change games.</Muted></PanelSectionRow></PanelSection>}
     {state.saving && <PanelSection><PanelSectionRow><Muted style={{ color: '#b9f0c4' }}>Battery saver is on until you plug in.</Muted></PanelSectionRow></PanelSection>}
     {f.quick_now && !!state.running.length && <PanelSection title="Playing now">{state.running.map((g) => <Now key={g.appid} game={g} pause={f.quick_pause} on={visible} />)}</PanelSection>}
-    {waits && <PanelSection title="Your plays"><PanelSectionRow><Waiting /></PanelSectionRow></PanelSection>}
+    {waits && <PanelSection title="Your plays"><PanelSectionRow><Waiting open={() => go('/vestigo/plays')} /></PanelSectionRow></PanelSection>}
     {state.server && !state.refused && <>
       {f.quick_today && <PanelSection title="This week"><Today on={visible} /></PanelSection>}
       {f.quick_next && <PanelSection title="Play next"><Next on={visible} /></PanelSection>}

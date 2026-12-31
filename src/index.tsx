@@ -18,14 +18,18 @@ import { QuickMenu } from './ui/QuickMenu';
 async function ended(tile: Tile) {
   const e = await api.stopped(tile.appid);
   if (!e || e.minutes < 1) return;
-  const mark = e.before !== null && getState()?.features.celebrate ? markPassed(e.before, e.before + e.minutes) : null;
+  const state = getState();
+  const tracking = e.logged || (tile.steam && state?.server?.writes && state.features.sync_after);
+  const mark = tracking && e.before !== null && state?.features.celebrate ? markPassed(e.before, e.before + e.minutes) : null;
   const playId = e.ask_id;
   if (e.ask && playId) {
-    toaster.toast({ title: `Log ${e.name}?`, body: `You played ${time(e.minutes)}. Press to answer.`, duration: 10_000, onClick: () => askToLog(tile.appid, e.name, e.minutes, playId) });
+    const minutes = e.ask_minutes ?? e.minutes;
+    toaster.toast({ title: `Log ${e.name}?`, body: `${time(minutes)} played. Press to choose.`, duration: 10_000, onClick: () => askToLog(tile.appid, e.name, minutes, playId) });
   } else if (mark) {
     toaster.toast({ title: `${mark} hours in ${e.name}`, body: `You passed it just now, with ${time(e.minutes)} this time.`, duration: 8000, onClick: () => openGame(tile) });
   } else if (getState()?.features.summary) {
-    const total = e.before !== null ? `, ${time(e.before + e.minutes)} in all` : '';
+    const total = e.logged && state?.online === false ? ' · Saved on this Deck'
+      : tracking && e.before !== null ? `, ${time(e.before + e.minutes)} in all` : '';
     toaster.toast({ title: e.name, body: `${time(e.minutes)} played${total}`, onClick: () => openGame(tile) });
   }
 }

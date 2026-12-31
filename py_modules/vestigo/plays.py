@@ -41,32 +41,43 @@ class Plays:
             self.file.save()
         return play
 
-    def answer(self, appid, log):
-        """Log this game from now on, or never. Its waiting plays go the same way."""
-        self.rules.data.setdefault(str(appid), {})["log"] = bool(log)
-        self.rules.save()
-        with self.file.lock:
-            for p in self.rows:
-                if p["appid"] == int(appid) and p["state"] == "ask":
-                    p["state"] = "queued"
-            if not log:
-                self.rows[:] = [p for p in self.rows if p["appid"] != int(appid) or p["state"] == "sent"]
-            self.file.save()
-
-    def ask_again(self, appid):
-        self.rules.data.get(str(appid), {}).pop("log", None)
+    def set_rule(self, appid, name, log):
+        """A preference governs future sessions only. Never discard a saved play here."""
+        rule = self.rules.data.setdefault(str(appid), {})
+        if log is None:
+            rule.pop("log", None)
+        else:
+            rule["log"] = log
+        if name:
+            rule["name"] = name
         self.rules.save()
 
-    def drop(self, play_id):
+    def answer(self, appid, log, play_id=None, remember=True):
+        """One decision for one sitting, including when a game was split by sleep."""
         with self.file.lock:
-            self.rows[:] = [p for p in self.rows if p["id"] != play_id or p["state"] == "sent"]
+            matches = [p for p in self.rows if p["appid"] == int(appid) and p["state"] == "ask"
+                       and (play_id is None or play_id == p["id"])]
+            if len(matches) != 1:
+                raise ValueError("Open Plays to choose the session you want.")
+            play = matches[0]
+            if remember:
+                self.set_rule(appid, play["name"], log)
+            if log:
+                play["state"] = "queued"
+            else:
+                self.rows.remove(play)
             self.file.save()
 
-    def retry(self, play_id):
-        for p in self.rows:
-            if p["id"] == play_id and p["state"] == "stuck":
-                p["state"], p["error"] = "queued", None
-        self.file.save()
+    def resolve_stuck(self, play_id, retry):
+        with self.file.lock:
+            play = next((p for p in self.rows if p["id"] == play_id and p["state"] == "stuck"), None)
+            if not play:
+                raise ValueError("This play is no longer waiting for review.")
+            if retry:
+                play.update(state="queued", error=None)
+            else:
+                self.rows.remove(play)
+            self.file.save()
 
     def waiting(self):
         return [p for p in self.rows if p["state"] == "queued"]

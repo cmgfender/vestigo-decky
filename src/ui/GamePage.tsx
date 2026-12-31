@@ -3,7 +3,7 @@ import { DialogButton, Focusable, ModalRoot, Navigation, showModal, SliderField,
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
 import { FaTrophy } from 'react-icons/fa';
 import { api, type Found, type Known, type Status, type Unlock } from '../lib/api';
-import { usePage, useVestigo, useLight, useSaving } from '../lib/store';
+import { refresh, usePage, useVestigo, useLight, useSaving } from '../lib/store';
 import { hero } from '../lib/art';
 import { coverApp, type Tile } from '../lib/steam';
 import { useTint } from '../lib/tint';
@@ -16,6 +16,7 @@ import { standing } from './GameTiles';
 import { shownGame } from './open';
 import { cap, lastYear, Platforms, Ring, small, Stars, StoryTrack } from './parts';
 import { Said } from './Said';
+import { PlayDecision } from './plays';
 import { TIERS } from './tiers';
 
 const Head = ({ children }: { children: ReactNode }) => <div style={{ margin: '18px 0 6px', fontSize: 13, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: '#a5adbd' }}>{children}</div>;
@@ -171,9 +172,23 @@ function Mine({ game }: { game: Known }) {
 
 function Logging({ tile }: { tile: Tile }) {
   const state = useVestigo();
-  const never = state?.never.some((n) => n.appid === tile.appid);
-  return <><Head>Logging</Head><Muted style={{ marginBottom: 8 }}>{never ? 'Your plays of this game stay out of Vestigo.' : 'What you play of it on this device goes to Vestigo.'}</Muted>
-    <Row><DialogButton style={button} onClick={() => (never ? api.play('ask_again', tile.appid) : api.answer(tile.appid, false))}>{never ? 'Log this game again' : 'Never log this game'}</DialogButton></Row></>;
+  const [busy, setBusy] = useState(false);
+  if (!state?.connection || state.refused) return null;
+  const connection = state.connection;
+  const rule = state.never.some((n) => n.appid === tile.appid) ? 'never' : state.always?.includes(tile.appid) ? 'always' : 'default';
+  const update = async (mode: 'default' | 'always' | 'never') => {
+    if (busy) return;
+    setBusy(true);
+    const r = await api.setRule(connection, tile.appid, tile.name, mode).catch(() => null);
+    if (!r?.ok) say(r?.error ?? 'Couldn’t change logging. Try again.');
+    await refresh();
+    setBusy(false);
+  };
+  const modes = [['default', state.features.ask_first ? 'Ask me' : 'Use default (log)'], ['always', 'Always log'], ['never', 'Never log']] as const;
+  return <><Head>Future plays</Head>
+    <Muted style={{ marginBottom: 8 }}>Changes apply to new plays. Anything waiting in Plays stays there.</Muted>
+    <Row>{modes.map(([mode, label]) => <DialogButton key={mode} disabled={busy} style={{ ...button, ...(mode === rule ? { background: '#5446a9', color: '#fff' } : {}) }}
+      onClick={() => update(mode)}>{mode === rule ? '✓ ' : ''}{label}</DialogButton>)}</Row></>;
 }
 
 function Choose({ tile, done }: { tile: Tile; done: () => void }) {
@@ -205,10 +220,7 @@ function Choose({ tile, done }: { tile: Tile; done: () => void }) {
 
 /** "Log Hades II?" as a question over the screen, from the note after a game. */
 export function askToLog(appid: number, name: string, minutes: number, playId: string) {
-  const answer = async (log: boolean) => { const r = await api.answer(appid, log, playId); if (!r.ok) say(r.error); m.Close(); };
   const m = showModal(<ModalRoot onCancel={() => m.Close()} closeModal={() => m.Close()}>
-    <div style={{ fontSize: 22, fontWeight: 700 }}>{`Log ${name}?`}</div>
-    <Muted style={{ margin: '10px 0 16px', fontSize: 15 }}>{`You played ${time(minutes)}. Say yes once and Vestigo logs this game every time. No keeps it out.`}</Muted>
-    <Row><DialogButton style={button} onClick={() => answer(true)}>Yes, log it</DialogButton><DialogButton style={button} onClick={() => answer(false)}>No, never</DialogButton></Row>
+    <PlayDecision play={{ appid, name, minutes, id: playId }} done={() => m.Close()} />
   </ModalRoot>);
 }

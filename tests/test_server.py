@@ -222,6 +222,106 @@ class Real(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(p.client.get("/sessions")["total_minutes"], 12)
         self.assertEqual(len(p.client.get("/tokens")), 1)
 
+    async def test_answer_one_session_then_choose_a_future_rule(self):
+        s = self.server()
+        p = self.fresh()
+        await self.ok(p.connect(s.url, "", ""))
+        first = await self.play(p, 456, "Journey", 12)
+        second = await self.play(p, 456, "Journey", 30)
+        self.assertFalse((await p.answer_play(456, True))["ok"])  # ambiguous
+        await self.ok(p.answer_play(456, True, second["ask_id"], False))
+        await self.settle(p)
+        self.assertEqual(p.client.get("/sessions")["total_minutes"], 30)
+        self.assertIsNone(p.plays.rule(456))
+        self.assertEqual([r["id"] for r in p.plays.rows if r["state"] == "ask"], [first["ask_id"]])
+        self.assertFalse((await p.answer_play(456, False, second["ask_id"], True))["ok"])
+        third = await self.play(p, 456, "Journey", 8)
+        await self.ok(p.answer_play(456, False, first["ask_id"], False))
+        self.assertIsNone(p.plays.rule(456))
+        await self.ok(p.answer_play(456, True, third["ask_id"], True))
+        await self.settle(p)
+        self.assertTrue((await self.play(p, 456, "Journey", 10))["logged"])
+        self.assertEqual(p.client.get("/sessions")["total_minutes"], 48)
+        await self.ok(p.logging_rule(p.connection, 456, "Journey", "default"))
+        self.assertTrue((await self.play(p, 456, "Journey", 9))["ask"])
+
+    async def test_never_keeps_saved_and_failed_plays_even_across_restart(self):
+        s = self.server()
+        p = self.fresh()
+        await self.ok(p.connect(s.url, "", ""))
+        await self.ok(p.set_feature("ask_first", False))
+        s.down()
+        await self.play(p, 123, "Puzzle", 40)
+        await self.play(p, 123, "Puzzle", 7)
+        queued, stuck = p.plays.rows
+        stuck.update(state="stuck", error="Choose a game")
+        p.plays.file.save()
+        await self.ok(p.set_feature("ask_first", True))
+        asked = await self.play(p, 123, "Puzzle", 3)
+        await self.ok(p.answer_play(123, False, asked["ask_id"], True))
+        self.assertFalse((await p.play_action("drop", queued["id"]))["ok"])
+        self.assertFalse((await p.send_waiting(p.connection))["ok"])
+        self.assertEqual([r["state"] for r in p.plays.rows], ["queued", "stuck"])
+        old = p.connection
+        p = self.fresh()
+        self.assertFalse((await p.logging_rule(old, 123, "Puzzle", "always"))["ok"])
+        self.assertFalse((await p.send_waiting(old))["ok"])
+        self.assertFalse((await self.play(p, 123, "Puzzle", 11))["logged"])
+        s.up()
+        await self.ok(p.send_waiting(p.connection))
+        self.assertEqual(p.client.get("/sessions")["total_minutes"], 40)
+        self.assertEqual(p.plays.rows[1]["state"], "stuck")
+        await self.ok(p.play_action("retry", stuck["id"]))
+        await self.settle(p)
+        self.assertFalse((await p.play_action("drop", stuck["id"]))["ok"])
+        self.assertEqual(p.client.get("/sessions")["total_minutes"], 47)
+        self.assertEqual((await p.state())["never"][0]["name"], "Puzzle")
+
+    async def test_split_session_question_uses_the_duration_of_its_own_row(self):
+        s = self.server()
+        p = self.fresh()
+        await self.ok(p.connect(s.url, "", ""))
+        c = p.tracker.clock
+        await p.game_started(123, "Puzzle", False)
+        c.play(18)
+        c.w += 60 * MIN
+        c.b += 60 * MIN
+        p.finish(p.tracker.tick())
+        c.play(5)
+        result = await p.game_stopped(123)
+        self.assertEqual((result["minutes"], result["ask_minutes"]), (23, 5))
+        await self.ok(p.answer_play(123, True, result["ask_id"], False))
+        await self.settle(p)
+        self.assertEqual(p.client.get("/sessions")["total_minutes"], 5)
+        self.assertEqual([r["minutes"] for r in p.plays.rows if r["state"] == "ask"], [18])
+
+    async def test_partial_delivery_updates_the_screen_and_retry_only_sends_the_rest(self):
+        s = self.server()
+        p = self.fresh()
+        await self.ok(p.connect(s.url, "", ""))
+        await self.ok(p.set_feature("ask_first", False))
+        s.down()
+        await self.play(p, 123, "Puzzle", 20)
+        await self.play(p, 456, "Journey", 30)
+        s.up()
+        p.events.clear()
+        call = p.client.call
+        uploads = []
+        def flaky(method, path, *args, **kwargs):
+            if (method, path) == ("POST", "/sessions"):
+                uploads.append(path)
+                if len(uploads) == 2:
+                    raise client.Offline("interrupted")
+            return call(method, path, *args, **kwargs)
+        p.client.call = flaky
+        self.assertFalse((await p.send_waiting(p.connection))["ok"])
+        self.assertIn(("plays",), p.events)
+        self.assertIn(("library",), p.events)
+        self.assertEqual([r["minutes"] for r in p.plays.waiting()], [30])
+        await asyncio.gather(p.send_waiting(p.connection), p.send_waiting(p.connection))
+        self.assertEqual(p.client.get("/sessions")["total_minutes"], 50)
+        self.assertEqual(len(uploads), 3)
+
     async def test_log_ask_never(self):
         s = self.server(); p = self.fresh(); await self.ok(p.connect(s.url, "", ""))
         out = await self.play(p, 3_000_000_001, "Celeste", 42)

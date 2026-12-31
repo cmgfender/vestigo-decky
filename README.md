@@ -11,7 +11,7 @@ Each of these has its own switch, and works the moment you flip it.
 - **A page for each game:** press the card for everything Vestigo knows: how and when you play it, its story with you, last achievements and the easiest ones left, its series, last plays.
 - **On covers:** a small sign for playing, paused, beaten, 100% and dropped, and your hours on every platform.
 - **In the game menu:** "Vestigo" opens the details, where you set the status and rating.
-- **While you play:** non-Steam games are logged to Vestigo. Time asleep or paused is left out. If the server is away, plays wait on the Deck and are sent later, once.
+- **While you play** the Deck tracks active time for non-Steam games. Time asleep or paused is left out. You decide what goes to Vestigo.
 - **After a game:** how long you played and your total, or a cheer when you pass 10, 50, 100 hours and so on. Vestigo then reads your Steam account, so its numbers are up to date.
 - **Reminders:** for a break, and for a daily limit. Off until you turn them on.
 - **Quick menu:** the running game with a pause button, this week, what to play next, something about how you play, a status to confirm with one press, a timer and your last plays.
@@ -41,6 +41,12 @@ For a personal server, enter your password once. The plugin creates a device key
 - **Away from home** with a saved connection, pending plays stay on the Deck and retry when Vestigo is reachable. Disconnecting pauses new play logging. Use the same server address and personal key to resume an existing queue. A replacement personal key starts a separate queue. Let pending plays finish before revoking a key.
 - **Upgrading with pending plays** from an older plugin, open **Plays**. Older records have no player identifier. Check each one before choosing **Try again**. If the previous installation had no active connection, old records stay on disk and are never sent to the next player.
 - **Console sync** can report the same session later. Decky can remove the duplicate it created only while that session is unchanged. If you added a note or edited the play, you keep both records for review.
+
+## After a game
+
+- **Log once** saves just the play shown. **Skip once** leaves it out. Turn on **Remember for this game** to make the same choice for future plays. To change that later, open the game’s Vestigo page and choose **Future plays**.
+- Open **Plays** to review earlier sessions individually. The quick menu shows one question at a time. Each answer applies to the duration on the card, even if the Deck slept between sessions.
+- **Saved on this Deck** shows the time waiting to sync. The plugin retries automatically. Choose **Send now** to retry after reconnecting. **Needs review** means the play needs a decision. Removing a local copy requires confirmation and leaves your server history alone.
 
 ## What leaves the device
 

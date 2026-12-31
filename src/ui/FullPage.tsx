@@ -55,14 +55,17 @@ function NextPage() {
 
 function PlaysPage() {
   const { data, error, loading, again } = useNamed<{ items: Session[] }>('sessions');
-  return <><Waiting /><div style={{ height: 8 }} /><Wait loading={loading} error={error} again={again} />
+  const pending = useVestigo()?.plays.some((p) => p.state !== 'sent');
+  return <><Waiting />
+    <div style={{ margin: '18px 0 6px', fontWeight: 700 }}>Recent plays in Vestigo</div>
+    <Wait loading={loading} error={error} again={again} />
     {data?.items.map((s) => <Field key={s.id} focusable padding="compact" childrenLayout="below"><PlayRow title={s.title} cover={s.cover_url} note={when(s.started_at ?? s.window_start)} side={time(s.minutes)} /></Field>)}
-    {data && !data.items.length && <Muted>Nothing played yet.</Muted>}</>;
+    {data && !data.items.length && <Muted>{pending ? 'Your waiting plays are shown above.' : 'No plays saved in Vestigo yet.'}</Muted>}</>;
 }
 
 export function FullPage() {
   const state = useVestigo();
-  const waits = state?.plays.filter((p) => p.state === 'ask' || p.state === 'stuck').length ?? 0;
+  const waits = state?.plays.filter((p) => p.state !== 'sent').length ?? 0;
   // (a column of its own: the box Steam puts a page in lies on its side, and down would not move)
   // (white is said out loud: Steam's own text is grey, and a game's name would be dimmer than the line under it)
   // (visible is said out loud: Steam drops a line between pages when none after it says so, and then marks the wrong page)

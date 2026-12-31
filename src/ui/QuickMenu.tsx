@@ -144,7 +144,7 @@ export function QuickMenu() {
     {state.server && !state.refused && !state.server.writes && <PanelSection><PanelSectionRow><Muted>View only. This key can’t log plays or change games.</Muted></PanelSectionRow></PanelSection>}
     {state.saving && <PanelSection><PanelSectionRow><Muted style={{ color: '#b9f0c4' }}>Battery saver is on until you plug in.</Muted></PanelSectionRow></PanelSection>}
     {f.quick_now && !!state.running.length && <PanelSection title="Playing now">{state.running.map((g) => <Now key={g.appid} game={g} pause={f.quick_pause} on={visible} />)}</PanelSection>}
-    {waits && <PanelSection title="Your plays"><PanelSectionRow><Waiting /></PanelSectionRow></PanelSection>}
+    {waits && <PanelSection title="Your plays"><PanelSectionRow><Waiting open={() => go('/vestigo/plays')} /></PanelSectionRow></PanelSection>}
     {state.server && !state.refused && <>
       {f.quick_today && <PanelSection title="This week"><Today on={visible} /></PanelSection>}
       {f.quick_next && <PanelSection title="Play next"><Next on={visible} /></PanelSection>}

@@ -261,9 +261,24 @@ class Plugin:
         async with self.sending:
             if client is not self.client:
                 return []
-            sent = await self.ask(self.plays.send, client)
+            waiting = self.plays.waiting()
+            if not waiting:
+                return []
+            before = [(p["id"], p.get("error")) for p in waiting]
+            sent = []
+            try:
+                sent = await self.ask(self.plays.send, client)
+            finally:
+                # An outage can interrupt the batch after a successful upload.
+                # Rejections and clock delays must reach the screen too.
+                changed = any(p["state"] == "sent" for p in waiting)
+                if changed:
+                    self.pages.clear()
+                if before != [(p["id"], p.get("error")) for p in self.plays.waiting()]:
+                    await decky.emit("plays")
+                if changed and not sent:
+                    await decky.emit("library")
         if sent:
-            self.pages.clear()
             for gid in {p["game_id"] for p in sent}:
                 try:
                     if client is not self.client:
@@ -271,7 +286,6 @@ class Plugin:
                     await self.away_from_loop(self.library.learn, await self.ask(client.get, f"/games/{gid}?sessions=1"))
                 except (Offline, Refused):
                     pass
-            await decky.emit("plays")
             await decky.emit("library")
         return sent
 
@@ -352,8 +366,11 @@ class Plugin:
         had = g.get("had")
         if had is None and found:
             had = max(0, found["minutes"] - (0 if g["steam"] else round(g["before"] / 60_000)))
-        return {"minutes": round(played / 60_000), "name": g["name"], "ask": any(p["state"] == "ask" for p in kept),
-                "ask_id": next((p["id"] for p in kept if p["state"] == "ask"), None),
+        # A long sleep can end one sitting and start another. The notification
+        # must describe exactly the row its buttons will change.
+        question = next((p for p in reversed(kept) if p["state"] == "ask"), None)
+        return {"minutes": round(played / 60_000), "name": g["name"], "ask": question is not None,
+                "ask_id": question and question["id"], "ask_minutes": question and question["minutes"],
                 "logged": any(p["state"] != "ask" for p in kept), "before": had, "game_id": found and found["id"]}
 
     async def games_running(self, games):
@@ -397,6 +414,7 @@ class Plugin:
             "online": self.online, "refused": self.refused,
             "features": self.features, "saving": self.saving,
             "plays": list(reversed(rows)),
+            "always": [int(a) for a, r in self.rules.data.items() if r.get("log") is True],
             "never": [{"appid": int(a), "name": r.get("name") or (r.get("game") or {}).get("title") or a} for a, r in self.rules.data.items() if r.get("log") is False],
             "running": [{"appid": g["appid"], "name": g["name"], "steam": g["steam"], "paused": int(k) in self.frozen, "seconds": self.tracker.played(k) // 1000} for k, g in self.tracker.games.items()],
         }
@@ -663,28 +681,40 @@ class Plugin:
 
     # ---------- plays ----------
     @answered
-    async def answer_play(self, appid, log, play_id=None):
-        # A Steam notification can outlive a switch, even for the very same game.
-        if play_id is not None and not any(p["id"] == play_id and p["appid"] == int(appid) and p["state"] == "ask" for p in self.plays.rows):
-            raise ValueError("This question has expired. Open Plays for the current library.")
-        name = next((p["name"] for p in self.plays.rows if p["appid"] == int(appid)), None)
-        self.plays.answer(appid, log)
-        if name:
-            self.rules.data[str(appid)]["name"] = name
-            self.rules.save()
-        await decky.emit("plays")
+    async def answer_play(self, appid, log, play_id=None, remember=True):
+        if not self._writes() or not isinstance(log, bool) or not isinstance(remember, bool):
+            raise ValueError("Check the current library before logging a play.")
+        self.plays.answer(appid, log, play_id, remember)
         if log:
             self.keep(self._soon(self.plays.waiting()))
+        await decky.emit("plays")
+
+    @answered
+    async def logging_rule(self, connection, appid, name, mode):
+        if connection != self.connection or not self._writes():
+            raise ValueError("Open this game again in the current library.")
+        modes = {"default": None, "always": True, "never": False}
+        if mode not in modes:
+            raise ValueError("Choose how to log this game.")
+        self.plays.set_rule(int(appid), name, modes[mode])
+        await decky.emit("plays")
+
+    @answered
+    async def send_waiting(self, connection):
+        if connection != self.connection or not self._writes() or self.refused:
+            raise ValueError("Check the connection for this library first.")
+        await self.deliver()
 
     @answered
     async def play_action(self, action, target):
-        if action == "drop":
-            self.plays.drop(target)
-        elif action == "retry":
-            self.plays.retry(target)
-            self.keep(self._soon(self.plays.waiting()))
+        if not self._writes():
+            raise ValueError("Connect with a key that can log plays first.")
+        if action in ("drop", "retry"):
+            self.plays.resolve_stuck(target, action == "retry")
+            if action == "retry":
+                self.keep(self._soon(self.plays.waiting()))
         elif action == "ask_again":
-            self.plays.ask_again(target)
+            self.plays.set_rule(int(target), None, None)
         else:
             raise ValueError("Unknown action")
         await decky.emit("plays")

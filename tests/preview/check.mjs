@@ -91,7 +91,7 @@ try {
   await p.evaluate(() => window.run(3000000002)); await p.waitForTimeout(900); await call('_shift', 3000000002, 25 * 60_000);
   await go('/x?quick'); await see('0:25:'); ok('the running game counts in the quick menu', true);
   await p.getByRole('button', { name: 'Pause' }).click(); await see('can\'t be paused'); ok('a pause that is not possible is said', true);
-  await p.evaluate(() => window.run()); await see('Log Chrono Trigger?'); await p.locator('.toast').click(); await p.locator('.modal').getByText('Yes, log it').click(); await p.waitForTimeout(1500);
+  await p.evaluate(() => window.run()); await see('Log Chrono Trigger?'); await p.locator('.toast').click(); await p.locator('.modal').getByRole('switch', { name: 'Remember for this game' }).click(); await p.locator('.modal').getByText('Always log').click(); await p.waitForTimeout(1500);
   const chrono = (await (await fetch(`${url}/api/v1/games?q=chrono`)).json()).items[0]; ok('answered yes: logged on the server', chrono?.minutes === 25);
   await p.evaluate(() => window.run(3000000002)); await p.waitForTimeout(900); await call('_shift', 3000000002, 10 * 60_000); await p.evaluate(() => window.run()); await see('10m played, 35m in all'); ok('then without a question, with the total', true);
 

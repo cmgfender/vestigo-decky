@@ -54,3 +54,9 @@ jobs:
         env:
           VESTIGO_SERVER: ${{ github.workspace }}/server
         run: python3 tests/test_server.py
+      - name: Exercise the quick menu and offline plays in Chrome
+        env:
+          VESTIGO_SERVER: ${{ github.workspace }}/server
+        run: |
+          npm install --prefix "$RUNNER_TEMP/preview" --no-audit --no-fund --ignore-scripts --no-save playwright-core@1.63.0
+          NODE_PATH="$RUNNER_TEMP/preview/node_modules" node tests/preview/check-plays.mjs

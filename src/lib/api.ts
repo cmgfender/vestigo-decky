@@ -1,0 +1,80 @@
+import { callable } from '@decky/api';
+
+export type Status = 'unset' | 'backlog' | 'playing' | 'paused' | 'beaten' | 'completed' | 'dropped' | 'wishlist';
+export type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+
+export interface Features {
+  page: boolean; page_time: boolean; page_left: boolean; page_achievements: boolean; page_status: boolean; page_proton: boolean; page_players: boolean;
+  badges: boolean; badge_backlog: boolean; menu: boolean;
+  log_other: boolean; ask_first: boolean; log_steam: boolean; sync_after: boolean; summary: boolean; breaks: boolean; limit: boolean;
+  quick_now: boolean; quick_today: boolean; quick_next: boolean; quick_timer: boolean; quick_recent: boolean; quick_pause: boolean;
+  break_minutes: number; limit_minutes: number; badge_corner: Corner;
+}
+
+/** What the background part answers: the data, or why there is none. */
+export type Answer<T> = { ok: true; data: T } | { ok: false; offline: boolean; error: string; code?: string | null };
+
+export interface Play {
+  id: string; appid: number; name: string; title: string; start: number; end: number; minutes: number;
+  state: 'ask' | 'queued' | 'stuck' | 'sent'; error: string | null; game_id?: number;
+}
+export interface Running { appid: number; name: string; steam: boolean; paused: boolean; seconds: number }
+export interface State {
+  version: string;
+  server: { url: string; version: string | null; writes: boolean } | null;
+  online: boolean | null; refused: boolean;
+  features: Features; plays: Play[]; never: { appid: number; name: string }[]; running: Running[];
+}
+
+export interface Forecast { available: boolean; percent?: number; remaining_minutes?: number; state?: 'past' | 'idle' | 'playing'; text?: string }
+export interface Known {
+  matched: true; connected: true; stale: boolean; id: number; title: string; status: Status; rating: number | null; minutes: number;
+  last_played_at?: number | null; platforms?: string[]; favorite?: boolean;
+  achievements?: { unlocked: number; total: number; percent: number } | null;
+  time_to_beat?: { main: number | null; extra: number | null; complete: number | null } | null;
+  forecast?: Forecast; copies?: { platform: string; minutes: number }[]; sessions?: { minutes: number; at: number; platform: string }[];
+}
+export type GameInfo = Known | { matched: false; connected: boolean };
+export interface About { proton: { tier: string; reports: number | null } | null; players: number | null }
+export interface Found { id: number; title: string; status: Status; minutes: number; cover_url: string | null; created_at: number; platforms: string[] }
+
+export interface Glance {
+  week: { minutes: number; usual_minutes: number | null; text: string; days: { day: string; minutes: number }[] };
+  today: { minutes: number; title: string | null };
+  streak: { current: number; longest: number };
+}
+export interface Stats {
+  range: { label: string; fromDay: string; toDay: string }; total_minutes: number; sessions: number; games_played: number; days_played: number;
+  series: { key: string; minutes: number; estimated: number }[];
+  top_games: { title: string; cover_url: string | null; game_id: number; minutes: number }[];
+}
+export interface Pick { game_id: number; title: string; cover_url: string | null; status: Status; minutes: number; reasons: { id: string; text: string }[]; launch_url: string | null }
+export interface Session { id: number; title: string; cover_url: string | null; platform: string; minutes: number; started_at: number | null; window_start: number | null }
+export type Timer = { running: false } | { running: true; id: string; paused: boolean; seconds: number; title: string; forgotten: boolean };
+export interface Ended { minutes: number; name: string; ask: boolean; logged: boolean; before: number | null; game_id: number | null }
+
+export const api = {
+  state: callable<[], State>('state'),
+  setFeature: callable<[key: string, value: unknown], Answer<Features>>('set_feature'),
+  setAll: callable<[on: boolean], Answer<Features>>('set_all'),
+  resetFeatures: callable<[], Answer<Features>>('reset_features'),
+  find: callable<[], Answer<{ url: string; version: string }[]>>('find_servers'),
+  connect: callable<[url: string, password: string, key: string], Answer<{ url: string; version: string; writes: boolean; games: number }>>('connect'),
+  disconnect: callable<[], Answer<null>>('disconnect'),
+  statuses: callable<[tiles: [number, string, boolean][]], Record<string, Status>>('statuses'),
+  game: callable<[appid: number, name: string, steam: boolean], Answer<GameInfo>>('game'),
+  about: callable<[appid: number, proton: boolean, players: boolean], About>('about'),
+  change: callable<[id: number, change: Partial<{ status: Status; rating: number | null; favorite: boolean }>], Answer<{ status: Status; rating: number | null; favorite: boolean }>>('change_game'),
+  add: callable<[appid: number, name: string], Answer<{ id: number; title: string }>>('add_game'),
+  search: callable<[text: string], Answer<Found[]>>('search'),
+  choose: callable<[appid: number, game: Found | null], Answer<null>>('choose_game'),
+  read: callable<[what: string, arg?: string | number | null], Answer<any>>('read'),
+  timer: callable<[action: string, body: Record<string, unknown>], Answer<any>>('timer'),
+  sync: callable<[], Answer<{ started: number }>>('sync_now'),
+  answer: callable<[appid: number, log: boolean], Answer<null>>('answer_play'),
+  play: callable<[action: 'drop' | 'retry' | 'ask_again', target: string | number], Answer<null>>('play_action'),
+  pause: callable<[appid: number, on: boolean], Answer<null>>('pause_game'),
+  started: callable<[appid: number, name: string, steam: boolean], void>('game_started'),
+  stopped: callable<[appid: number], Ended | null>('game_stopped'),
+  running: callable<[games: { appid: number; name: string; steam: boolean }[]], void>('games_running'),
+};

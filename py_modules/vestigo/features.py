@@ -1,0 +1,70 @@
+"""Every switch, and what it is set to until you change it."""
+
+SWITCHES = {
+    # game pages
+    "page": True,            # the Vestigo card on a game's page
+    "page_time": True,       # your time in it, on every platform
+    "page_left": True,       # how long it takes, and what is left
+    "page_achievements": True,
+    "page_status": True,     # status and rating, and changing them
+    "page_proton": True,     # ProtonDB rating
+    "page_players": True,    # how many people play it now
+    # library
+    "badges": True,          # your status on every cover
+    "badge_backlog": False,  # ... Backlog too
+    "menu": True,            # "Vestigo" in a game's menu
+    # while you play
+    "log_other": True,       # log games that are not from Steam
+    "ask_first": True,       # ask once per game before logging it
+    "log_steam": False,      # log Steam games too (only without a Steam account in Vestigo)
+    "sync_after": True,      # have Vestigo read Steam right after a Steam game
+    "summary": True,         # a note when you stop: how long, and your total
+    "breaks": False,
+    "limit": False,
+    # quick menu
+    "quick_now": True,
+    "quick_today": True,
+    "quick_next": True,
+    "quick_timer": True,
+    "quick_recent": True,
+    "quick_pause": True,
+}
+
+NUMBERS = {
+    "break_minutes": (60, 15, 240),
+    "limit_minutes": (120, 15, 720),
+}
+
+CHOICES = {
+    "badge_corner": ("top-right", ("top-left", "top-right", "bottom-left", "bottom-right")),
+}
+
+
+def defaults():
+    return {**SWITCHES, **{k: v[0] for k, v in NUMBERS.items()}, **{k: v[0] for k, v in CHOICES.items()}}
+
+
+def clean(key, value):
+    """The value as it may be kept, or an error: nothing the screen sends is stored unread."""
+    if key in SWITCHES:
+        if not isinstance(value, bool):
+            raise ValueError("on or off")
+        return value
+    if key in NUMBERS:
+        _, low, high = NUMBERS[key]
+        return max(low, min(high, int(value)))
+    if key in CHOICES:
+        if value not in CHOICES[key][1]:
+            raise ValueError("unknown choice")
+        return value
+    raise ValueError("unknown switch")
+
+
+def merged(saved):
+    out = defaults()
+    for k, v in (saved or {}).items():
+        try:
+            out[k] = clean(k, v)
+        except (ValueError, TypeError):
+            pass
+    return out

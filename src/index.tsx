@@ -1,0 +1,57 @@
+import { addEventListener, definePlugin, removeEventListener, routerHook, toaster } from '@decky/api';
+import { staticClasses } from '@decky/ui';
+import { api } from './lib/api';
+import { getState, startStore } from './lib/store';
+import { watchGames, type Tile } from './lib/steam';
+import { time } from './lib/words';
+import { patchCovers } from './patches/covers';
+import { patchGamePage } from './patches/gamePage';
+import { patchMenu } from './patches/menu';
+import { Mark, Safe } from './ui/bits';
+import { FullPage } from './ui/FullPage';
+import { askToLog, openGame } from './ui/GameSheet';
+import { QuickMenu } from './ui/QuickMenu';
+
+async function ended(tile: Tile) {
+  const e = await api.stopped(tile.appid);
+  if (!e || e.minutes < 1) return;
+  if (e.ask) {
+    toaster.toast({ title: `Log ${e.name}?`, body: `You played ${time(e.minutes)}. Press to answer.`, duration: 10_000, onClick: () => askToLog(tile.appid, e.name, e.minutes) });
+  } else if (getState()?.features.summary) {
+    const total = e.before !== null ? `, ${time(e.before + e.minutes)} in all` : '';
+    toaster.toast({ title: e.name, body: `${time(e.minutes)} played${total}`, onClick: () => openGame(tile) });
+  }
+}
+
+/** One part that fails to start must not take the others with it. */
+function start(name: string, part: () => () => void): () => void {
+  try { return part(); } catch (e) { console.error(`[Vestigo] ${name} did not start`, e); return () => {}; }
+}
+
+export default definePlugin(() => {
+  const quiet = (work: Promise<unknown>) => { work.catch((e) => console.error('[Vestigo]', e)); };
+  const parts = [
+    start('store', startStore),
+    start('games', () => watchGames({
+      first: (now) => quiet(api.running(now)),
+      started: (t) => quiet(api.started(t.appid, t.name, t.steam)),
+      stopped: (t) => quiet(ended(t)),
+    })),
+    start('game page', patchGamePage),
+    start('covers', patchCovers),
+    start('menu', patchMenu),
+    start('page', () => { routerHook.addRoute('/vestigo', () => <Safe name="page"><FullPage /></Safe>); return () => routerHook.removeRoute('/vestigo'); }),
+    start('notes', () => {
+      const a = addEventListener<[number]>('break', (m) => { toaster.toast({ title: 'Time for a break?', body: `You have played for ${time(m)}.` }); });
+      const b = addEventListener<[number]>('limit', (m) => { toaster.toast({ title: 'That was your limit for today', body: `${time(m)} played today.` }); });
+      return () => { removeEventListener('break', a); removeEventListener('limit', b); };
+    }),
+  ];
+  return {
+    name: 'Vestigo',
+    titleView: <div className={staticClasses.Title} style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Mark size={20} />Vestigo</div>,
+    content: <Safe name="quick menu"><QuickMenu /></Safe>,
+    icon: <Mark size={20} />,
+    onDismount() { for (const stop of parts.reverse()) { try { stop(); } catch (e) { console.error('[Vestigo]', e); } } },
+  };
+});

@@ -1,0 +1,473 @@
+import asyncio
+import os
+import time
+import urllib.parse
+
+import decky
+
+from vestigo import client as net
+from vestigo import features, finder, process
+from vestigo.client import Client, Offline, Refused
+from vestigo.elsewhere import Elsewhere
+from vestigo.library import Library, Pages
+from vestigo.plays import Plays
+from vestigo.store import JsonFile
+from vestigo.tracker import Tracker
+
+LOOK_SECONDS = 10
+SEND_SECONDS = 60
+LIBRARY_SECONDS = 30 * 60
+STATUSES = ("unset", "backlog", "playing", "paused", "beaten", "completed", "dropped", "wishlist")
+
+
+def answered(fn):
+    """The screen always gets { ok, ... }: a server that is away is a state to show, not an error to catch."""
+    async def run(self, *args):
+        try:
+            out = await fn(self, *args)
+            return {"ok": True, "data": out}
+        except Offline as err:
+            self.away(str(err))
+            return {"ok": False, "offline": True, "error": "Vestigo can't be reached right now."}
+        except Refused as err:
+            if err.status == 401 and self.client.ready and err.code is None:
+                self.refused = True
+            return {"ok": False, "offline": False, "error": str(err), "code": err.code}
+        except ValueError as err:
+            return {"ok": False, "offline": False, "error": str(err)}
+        except Exception as err:
+            decky.logger.exception("%s failed", fn.__name__)
+            return {"ok": False, "offline": False, "error": f"Something went wrong ({type(err).__name__})."}
+    run.__name__ = fn.__name__
+    return run
+
+
+class Plugin:
+    def __init__(self):
+        settings, runtime = decky.DECKY_PLUGIN_SETTINGS_DIR, decky.DECKY_PLUGIN_RUNTIME_DIR
+        self.settings = JsonFile(os.path.join(settings, "settings.json"), {}, private=True)  # (it holds the key)
+        self.rules = JsonFile(os.path.join(settings, "games.json"), {})
+        self.now = JsonFile(os.path.join(runtime, "running.json"), {})
+        server = self.settings.data.get("server") or {}
+        self.client = Client(server.get("url"), server.get("token"))
+        self.library = Library(self.client, JsonFile(os.path.join(runtime, "library.json"), {}), self.rules)
+        self.pages = Pages(self.client)
+        self.plays = Plays(JsonFile(os.path.join(runtime, "plays.json"), []), self.rules, self.library)
+        self.elsewhere = Elsewhere(JsonFile(os.path.join(runtime, "elsewhere.json"), {}))
+        self.tracker = Tracker(self.now.data)
+        self.features = features.merged(self.settings.data.get("features"))
+        self.online = None
+        self.refused = False
+        self.frozen = {int(k) for k, g in self.now.data.items() if g.get("paused")}
+        self.reminded = {}
+        self.limit_told = None
+        self.today_minutes = None
+        self.sending = asyncio.Lock()
+        self.tasks = set()
+
+    # ---------- life ----------
+    async def _main(self):
+        self.finish(self.tracker.lost())
+        self.frozen &= {int(k) for k in self.tracker.games}
+        self.now.save()
+        self.keep(self.looking())
+        self.keep(self.delivering())
+        decky.logger.info("Vestigo is ready")
+
+    async def _unload(self):
+        for appid in list(self.frozen):  # never leave a game frozen with nobody to wake it
+            process.thaw(appid)
+            self.finish(self.tracker.pause(appid, False))
+        self.frozen.clear()
+        self.finish(self.tracker.tick())
+        self.now.save()
+        for t in list(self.tasks):
+            t.cancel()
+
+    async def _uninstall(self):
+        await self._forget_key()
+
+    def keep(self, work):
+        t = asyncio.get_running_loop().create_task(work)
+        self.tasks.add(t)
+        t.add_done_callback(self.tasks.discard)
+
+    @staticmethod
+    async def away_from_loop(fn, *args):
+        return await asyncio.get_running_loop().run_in_executor(None, fn, *args)
+
+    def away(self, why):
+        if self.online is not False:
+            decky.logger.info("The server can't be reached: %s", why)
+        self.online = False
+
+    async def ask(self, fn, *args):
+        out = await self.away_from_loop(fn, *args)
+        self.online, self.refused = True, False
+        return out
+
+    async def looking(self):
+        while True:
+            await asyncio.sleep(LOOK_SECONDS)
+            try:
+                self.finish(self.tracker.tick())
+                self.now.save()
+                for appid in list(self.frozen):
+                    if await self.away_from_loop(process.asked_to_close, appid):
+                        await self._freeze(appid, False)
+                await self.remind()
+            except Exception:
+                decky.logger.exception("Looking at the running game failed")
+
+    async def delivering(self):
+        while True:
+            try:
+                if self.client.ready:
+                    await self.deliver()
+                    if self.library.age > LIBRARY_SECONDS:
+                        await self.ask(self.library.refresh)
+                        await decky.emit("library")
+                    if self.features["limit"]:
+                        self.today_minutes = (await self.ask(self.pages.get, "/glance", 600))["today"]["minutes"]
+            except Offline as err:
+                self.away(str(err))
+            except Refused as err:
+                self.refused = err.status == 401
+                decky.logger.warning("The server said no: %s", err)
+            except Exception:
+                decky.logger.exception("Sending failed")
+            await asyncio.sleep(SEND_SECONDS)
+
+    async def deliver(self):
+        if not self.plays.waiting():
+            return []
+        async with self.sending:
+            sent = await self.ask(self.plays.send, self.client)
+        if sent:
+            self.pages.clear()
+            for gid in {p["game_id"] for p in sent}:
+                try:
+                    self.library.learn(await self.ask(self.client.get, f"/games/{gid}?sessions=1"))
+                except (Offline, Refused):
+                    pass
+            await decky.emit("plays")
+        return sent
+
+    def finish(self, sittings):
+        """Sittings that ended: which of them Vestigo should hear about."""
+        kept = []
+        for s in sittings:
+            if s["steam"]:
+                on = self.features["log_steam"]
+                p = self.plays.add(s, False) if on else None
+            else:
+                p = self.plays.add(s, self.features["ask_first"]) if self.features["log_other"] else None
+            if p:
+                kept.append(p)
+        if kept:
+            self.keep(self._soon(kept))
+        return kept
+
+    async def _soon(self, kept):
+        await decky.emit("plays")
+        if self.client.ready and any(p["state"] == "queued" for p in kept):
+            try:
+                await self.deliver()
+            except (Offline, Refused) as err:
+                self.away(str(err))
+
+    async def remind(self):
+        for key, g in self.tracker.games.items():
+            if g["paused"]:
+                continue
+            minutes = self.tracker.played(key) // 60_000
+            if self.features["breaks"]:
+                due = minutes // self.features["break_minutes"]
+                if due > self.reminded.get(key, 0):
+                    self.reminded[key] = due
+                    await decky.emit("break", minutes)
+            if self.features["limit"]:
+                day = time.strftime("%Y-%m-%d")
+                total = (self.today_minutes or 0) + minutes
+                if total >= self.features["limit_minutes"] and self.limit_told != day:
+                    self.limit_told = day
+                    await decky.emit("limit", total)
+
+    # ---------- what the screen tells ----------
+    async def game_started(self, appid, name, steam):
+        self.finish(self.tracker.start(appid, name, steam))
+        self.reminded.pop(str(appid), None)
+        self.now.save()
+
+    async def game_stopped(self, appid):
+        self.frozen.discard(int(appid))
+        g = self.tracker.games.get(str(appid))
+        sittings, played = self.tracker.stop(appid)
+        self.reminded.pop(str(appid), None)
+        self.now.save()
+        kept = self.finish(sittings)
+        if not g:
+            return None
+        if g["steam"] and self.features["sync_after"] and self.client.ready and played >= 60_000:
+            self.keep(self._sync_steam())
+        found = self.library.match(appid, g["name"], g["steam"])
+        # (the total before this play: Steam's own count arrives later)
+        return {"minutes": round(played / 60_000), "name": g["name"], "ask": any(p["state"] == "ask" for p in kept),
+                "logged": any(p["state"] != "ask" for p in kept), "before": found and found["minutes"], "game_id": found and found["id"]}
+
+    async def games_running(self, games):
+        """Said when Steam's screen (re)loads: what is running now."""
+        self.finish(self.tracker.running([g["appid"] for g in games]))
+        for g in games:
+            self.finish(self.tracker.start(g["appid"], g["name"], g["steam"]))
+        self.now.save()
+
+    async def _sync_steam(self):
+        # Steam counts a game's time when it closes, and takes a moment over it
+        await asyncio.sleep(45)
+        try:
+            for a in await self.ask(self.client.get, "/accounts"):
+                if a["platform"] == "steam" and a["enabled"]:
+                    await self.ask(self.client.call, "POST", f"/accounts/{a['id']}/sync", {})
+            self.pages.clear()
+        except (Offline, Refused) as err:
+            decky.logger.info("Steam was not read: %s", err)
+
+    # ---------- state ----------
+    async def state(self):
+        server = self.settings.data.get("server") or {}
+        rows = [{**p, "title": p.get("title") or p["name"]} for p in self.plays.rows]
+        return {
+            "version": decky.DECKY_PLUGIN_VERSION,
+            "server": server.get("url") and {"url": server["url"], "version": server.get("version"), "writes": server.get("writes", True)},
+            "online": self.online, "refused": self.refused,
+            "features": self.features,
+            "plays": list(reversed(rows)),
+            "never": [{"appid": int(a), "name": r.get("name") or (r.get("game") or {}).get("title") or a} for a, r in self.rules.data.items() if r.get("log") is False],
+            "running": [{"appid": g["appid"], "name": g["name"], "steam": g["steam"], "paused": int(k) in self.frozen, "seconds": self.tracker.played(k) // 1000} for k, g in self.tracker.games.items()],
+        }
+
+    @answered
+    async def set_feature(self, key, value):
+        value = features.clean(key, value)
+        if key == "log_steam" and value and self.client.ready:
+            linked = [a for a in await self.ask(self.client.get, "/accounts") if a["platform"] == "steam" and a["enabled"]]
+            if linked:
+                raise ValueError("Vestigo already counts your Steam games through your Steam account. Logging them here too would count them twice.")
+        self.features[key] = value
+        self.settings.data["features"] = {**self.settings.data.get("features", {}), key: value}
+        self.settings.save()
+        return self.features
+
+    @answered
+    async def set_all(self, on):
+        """Every switch at once. What could count play twice stays as it is."""
+        for key in features.SWITCHES:
+            if key != "log_steam" or not on:
+                self.features[key] = bool(on)
+        self.settings.data["features"] = dict(self.features)
+        self.settings.save()
+        return self.features
+
+    @answered
+    async def reset_features(self):
+        self.features = features.defaults()
+        self.settings.data["features"] = {}
+        self.settings.save()
+        return self.features
+
+    # ---------- the server ----------
+    @answered
+    async def find_servers(self):
+        return await self.away_from_loop(finder.find)
+
+    @answered
+    async def connect(self, url, password, key):
+        try:
+            made = await self.away_from_loop(net.connect, url, password or None, key or None)
+        except Offline as err:
+            raise Refused(0, "The server stopped answering. Try again.", "not_found") from err
+        if made["url"] != (self.settings.data.get("server") or {}).get("url"):
+            self.library.forget()  # another server's games
+            for r in self.rules.data.values():
+                r.pop("game", None)
+            self.rules.save()
+        self.settings.data["server"] = made
+        self.settings.save()
+        self.client.url, self.client.token = made["url"], made["token"]
+        self.pages.clear()
+        await self.ask(self.library.refresh)
+        await decky.emit("library")
+        self.keep(self._soon(self.plays.waiting()))
+        return {"url": made["url"], "version": made["version"], "writes": made["writes"], "games": len(self.library.by_id)}
+
+    async def _forget_key(self):
+        server = self.settings.data.pop("server", None)
+        self.settings.save()
+        if server and server.get("token_id"):
+            try:
+                await self.away_from_loop(Client(server["url"], server["token"]).call, "DELETE", f"/tokens/{server['token_id']}")
+            except (Offline, Refused):
+                pass
+        self.client.url = self.client.token = None
+
+    @answered
+    async def disconnect(self):
+        await self._forget_key()
+        self.library.forget()
+        self.pages.clear()
+        self.online, self.refused = None, False
+        await decky.emit("library")
+
+    # ---------- games ----------
+    async def statuses(self, tiles):
+        """{ app id: status } for the covers on screen: from what is kept here, never the network."""
+        out = {}
+        for appid, name, steam in tiles:
+            g = self.library.match(appid, name, steam)
+            if g:
+                out[str(appid)] = g["status"]
+        return out
+
+    @answered
+    async def game(self, appid, name, steam):
+        if not self.client.ready:
+            return {"matched": False, "connected": False}
+        if not self.library.by_id and self.library.age > 60:
+            await self.ask(self.library.refresh)
+        g = self.library.match(appid, name, steam)
+        if not g:
+            return {"matched": False, "connected": True}
+        try:
+            full = await self.ask(self.pages.get, f"/games/{g['id']}?sessions=5", 45)
+            ahead = await self.ask(self.pages.get, f"/games/{g['id']}/forecast", 45)
+        except Offline as err:
+            # what the kept list says is better than nothing on a train
+            self.away(str(err))
+            return {"matched": True, "connected": True, "stale": True, "id": g["id"], "title": g["title"], "status": g["status"], "rating": g["rating"], "minutes": g["minutes"]}
+        except Refused as err:
+            if err.status == 404:
+                return {"matched": False, "connected": True}
+            raise
+        meta = full.get("meta") or {}
+        return {"matched": True, "connected": True, "stale": self.online is False, "id": full["id"], "title": full["title"], "status": full["status"], "rating": full["rating"],
+                "minutes": full["minutes"], "last_played_at": full["last_played_at"], "platforms": full["platforms"], "favorite": full["favorite"],
+                "achievements": full.get("achievements"), "time_to_beat": meta.get("time_to_beat"), "forecast": ahead,
+                "copies": [{"platform": e.get("platform_label") or e.get("played_on") or e["platform"], "minutes": e["playtime_min"]} for e in full.get("entries", []) if not e.get("excluded")],
+                "sessions": [{"minutes": s["minutes"], "at": s["started_at"] or s["window_start"], "platform": s["platform"]} for s in full.get("sessions", [])]}
+
+    async def about(self, appid, proton, players):
+        """ProtonDB and Steam's player count, each only when its switch is on."""
+        async def none():
+            return None
+        a, b = await asyncio.gather(
+            self.away_from_loop(self.elsewhere.proton, appid) if proton else none(),
+            self.away_from_loop(self.elsewhere.players, appid) if players else none())
+        return {"proton": a, "players": b}
+
+    @answered
+    async def change_game(self, game_id, change):
+        """A status, a rating or a favourite."""
+        body = {k: v for k, v in change.items() if k in ("status", "rating", "favorite")}
+        if body.get("status", "unset") not in STATUSES:
+            raise ValueError("Unknown status")
+        out = await self.ask(self.client.call, "PATCH", f"/games/{int(game_id)}", body)
+        self.pages.clear()
+        self.library.learn(out)
+        await decky.emit("library")
+        return {"status": out["status"], "rating": out["rating"], "favorite": out["favorite"]}
+
+    @answered
+    async def add_game(self, appid, name):
+        made = await self.ask(self.library.resolve, appid, name)
+        self.library.learn(made)
+        await decky.emit("library")
+        return {"id": made["id"], "title": made["title"]}
+
+    @answered
+    async def search(self, text):
+        found = await self.ask(self.client.get, "/games?limit=20&close=true&sort=match&q=" + urllib.parse.quote(str(text)[:200]))
+        return [{k: g.get(k) for k in ("id", "title", "status", "minutes", "cover_url", "created_at", "platforms")} for g in found["items"]]
+
+    @answered
+    async def choose_game(self, appid, game):
+        """This tile is that game of the library (None: work it out by itself again)."""
+        self.library.choose(appid, game)
+        await decky.emit("library")
+
+    # ---------- quick menu and the full page ----------
+    @answered
+    async def read(self, what, arg=None):
+        """The pages the screens draw. Named here one by one: the screen can't ask for any other address."""
+        if what == "glance":
+            return await self.ask(self.pages.get, "/glance", 60)
+        if what == "timer":
+            return await self.ask(self.client.get, "/timer")
+        if what == "sessions":
+            return await self.ask(self.pages.get, "/sessions?limit=30", 60)
+        if what == "stats":
+            if arg not in ("week", "month", "year"):
+                raise ValueError("Unknown range")
+            return await self.ask(self.pages.get, f"/stats?range={arg}&group={'month' if arg == 'year' else 'day'}", 120, 20)
+        if what == "heatmap":
+            return await self.ask(self.pages.get, "/stats/heatmap", 300, 20)
+        if what == "next":
+            minutes = int(arg) if arg else None
+            return await self.ask(self.pages.get, "/suggest?count=6" + (f"&minutes={max(5, min(1440, minutes))}" if minutes else ""), 120, 20)
+        raise ValueError("Unknown page")
+
+    @answered
+    async def timer(self, action, body):
+        if action not in ("start", "pause", "resume", "stop", "discard"):
+            raise ValueError("Unknown action")
+        if action == "discard":
+            out = await self.ask(self.client.call, "DELETE", "/timer?id=" + urllib.parse.quote(str((body or {}).get("id") or "")))
+        else:
+            out = await self.ask(self.client.call, "POST", f"/timer/{action}", {k: v for k, v in (body or {}).items() if k in ("id", "game_id", "minutes", "anyway")})
+        self.pages.clear()
+        return out
+
+    @answered
+    async def sync_now(self):
+        out = await self.ask(self.client.call, "POST", "/sync", {})
+        self.pages.clear()
+        return out
+
+    # ---------- plays ----------
+    @answered
+    async def answer_play(self, appid, log):
+        name = next((p["name"] for p in self.plays.rows if p["appid"] == int(appid)), None)
+        self.plays.answer(appid, log)
+        if name:
+            self.rules.data[str(appid)]["name"] = name
+            self.rules.save()
+        await decky.emit("plays")
+        if log:
+            self.keep(self._soon(self.plays.waiting()))
+
+    @answered
+    async def play_action(self, action, target):
+        if action == "drop":
+            self.plays.drop(target)
+        elif action == "retry":
+            self.plays.retry(target)
+            self.keep(self._soon(self.plays.waiting()))
+        elif action == "ask_again":
+            self.plays.ask_again(target)
+        else:
+            raise ValueError("Unknown action")
+        await decky.emit("plays")
+
+    # ---------- pause ----------
+    async def _freeze(self, appid, on):
+        done = await self.away_from_loop(process.freeze if on else process.thaw, appid)
+        if on and not done:
+            raise ValueError("This game can't be paused from here.")
+        self.finish(self.tracker.pause(appid, on))
+        (self.frozen.add if on else self.frozen.discard)(int(appid))
+        self.now.save()
+        await decky.emit("paused", int(appid), bool(on))
+
+    @answered
+    async def pause_game(self, appid, on):
+        await self._freeze(int(appid), bool(on))

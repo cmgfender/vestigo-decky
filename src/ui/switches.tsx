@@ -1,0 +1,98 @@
+import { toaster } from '@decky/api';
+import { ConfirmModal, DialogButton, DropdownItem, Focusable, showModal, SliderField, ToggleField } from '@decky/ui';
+import { useEffect, useRef, useState } from 'react';
+import { api, type Corner, type Features } from '../lib/api';
+import { setFeature, setFeatures, useVestigo } from '../lib/store';
+import { time } from '../lib/words';
+import { Muted } from './bits';
+
+type Key = keyof Features;
+interface Switch { key: Key; label: string; about: string; under?: Key }
+
+export const SWITCHES: Record<'page' | 'library' | 'play' | 'quick', Switch[]> = {
+  page: [
+    { key: 'page', label: 'Vestigo card', about: 'The card on every game\'s page, between the picture and the Play button.' },
+    { key: 'page_time', under: 'page', label: 'Your time', about: 'On every platform, not only Steam.' },
+    { key: 'page_left', under: 'page', label: 'Time left', about: 'How long the main story takes, and how much of it you still have.' },
+    { key: 'page_achievements', under: 'page', label: 'Achievements', about: 'How many you have, as Vestigo counts them.' },
+    { key: 'page_status', under: 'page', label: 'Status and rating', about: 'Playing, beaten, dropped and so on, and your stars.' },
+    { key: 'page_proton', under: 'page', label: 'ProtonDB rating', about: 'How well it runs on Linux. Asks protondb.com about the game.' },
+    { key: 'page_players', under: 'page', label: 'Playing now', about: 'How many people are in the game. Asks Steam.' },
+  ],
+  library: [
+    { key: 'badges', label: 'Status on covers', about: 'A small sign on each cover: playing, beaten, 100%, dropped.' },
+    { key: 'badge_backlog', under: 'badges', label: 'Backlog too', about: 'Also mark the games you still want to get to.' },
+    { key: 'menu', label: 'Vestigo in the game menu', about: 'Press the menu button on any game to set its status or see your time.' },
+  ],
+  play: [
+    { key: 'log_other', label: 'Log non-Steam games', about: 'Emulators, Epic, GOG and everything else you added to Steam. Sleep and pauses are left out.' },
+    { key: 'ask_first', under: 'log_other', label: 'Ask before logging a new one', about: 'One question the first time you play it.' },
+    { key: 'log_steam', label: 'Log Steam games from here', about: 'Only if your Steam account is not linked in Vestigo. Otherwise the hours would count twice.' },
+    { key: 'sync_after', label: 'Update after a Steam game', about: 'Vestigo reads your Steam account a minute after you stop, so your time is up to date at once.' },
+    { key: 'summary', label: 'Summary when you stop', about: 'How long you played, and your total.' },
+    { key: 'breaks', label: 'Break reminder', about: 'A small note while you play.' },
+    { key: 'limit', label: 'Daily limit reminder', about: 'A note when today\'s play passes your limit. It never closes a game.' },
+  ],
+  quick: [
+    { key: 'quick_now', label: 'What is running', about: 'The game you are in and how long you have played.' },
+    { key: 'quick_pause', under: 'quick_now', label: 'Pause button', about: 'Freezes a game completely, even one with no pause of its own. Online games will disconnect.' },
+    { key: 'quick_today', label: 'Today and this week', about: 'Your minutes per day, on every platform.' },
+    { key: 'quick_next', label: 'Play next', about: 'Three games Vestigo would pick, the installed ones first.' },
+    { key: 'quick_timer', label: 'Timer', about: 'For play Vestigo can\'t see, such as a board game or an old console.' },
+    { key: 'quick_recent', label: 'Last plays', about: 'What you played lately.' },
+  ],
+};
+
+export function Toggle({ item }: { item: Switch }) {
+  const f = useVestigo()?.features;
+  if (!f) return null;
+  const off = !!item.under && !f[item.under];
+  return <ToggleField label={item.label} description={item.about} indentLevel={item.under ? 1 : 0} checked={!!f[item.key]} disabled={off}
+    onChange={async (on) => { const wrong = await setFeature(item.key, on as never); if (wrong) toaster.toast({ title: 'Vestigo', body: wrong, duration: 8000 }); }} />;
+}
+
+/** A slider that saves once it rests. */
+function Minutes({ name, label, min, max, step }: { name: 'break_minutes' | 'limit_minutes'; label: string; min: number; max: number; step: number }) {
+  const saved = useVestigo()?.features[name] ?? min;
+  const [n, set] = useState(saved);
+  const later = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => { set(saved); }, [saved]);
+  return <SliderField label={label} description={time(n)} indentLevel={1} value={n} min={min} max={max} step={step}
+    onChange={(v) => { set(v); clearTimeout(later.current); later.current = setTimeout(() => setFeature(name, v), 500); }} />;
+}
+
+export function Switches({ group }: { group: keyof typeof SWITCHES }) {
+  const f = useVestigo()?.features;
+  return <>
+    {SWITCHES[group].filter((s) => s.key !== 'menu').map((s) => <Toggle key={s.key} item={s} />)}
+    {group === 'library' && f?.badges && <DropdownItem indentLevel={1} label="Corner" description="Where the sign sits on a cover." selectedOption={f.badge_corner}
+      rgOptions={[['top-left', 'Top left'], ['top-right', 'Top right'], ['bottom-left', 'Bottom left'], ['bottom-right', 'Bottom right']].map(([data, label]) => ({ data, label }))}
+      onChange={(o) => setFeature('badge_corner', o.data as Corner)} />}
+    {group === 'library' && <Toggle item={SWITCHES.library.find((s) => s.key === 'menu')!} />}
+    {group === 'play' && f?.breaks && <Minutes name="break_minutes" label="Remind me every" min={15} max={240} step={15} />}
+    {group === 'play' && f?.limit && <Minutes name="limit_minutes" label="Daily limit" min={15} max={720} step={15} />}
+    {group === 'play' && <Never />}
+  </>;
+}
+
+function Never() {
+  const never = useVestigo()?.never ?? [];
+  if (!never.length) return null;
+  return <><Muted style={{ margin: '16px 0 6px' }}>Games you keep out of Vestigo</Muted>
+    <Focusable style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>{never.map((n) => (
+      <DialogButton key={n.appid} onClick={() => api.play('ask_again', n.appid)} style={{ display: 'flex', justifyContent: 'space-between' }}><span>{n.name}</span><span style={{ opacity: .7 }}>Log again</span></DialogButton>))}</Focusable></>;
+}
+
+export function Everything() {
+  const sure = (title: string, about: string, yes: () => void) => showModal(<ConfirmModal strTitle={title} strDescription={about} strOKButtonText="Yes" onOK={yes} />);
+  return <>
+    <Muted style={{ marginBottom: 12, fontSize: 15 }}>Every part of Vestigo has its own switch. Turn off what you don't want and it is gone, without a restart.</Muted>
+    <Focusable flow-children="row" style={{ display: 'flex', gap: 8 }}>
+      <DialogButton onClick={() => sure('Turn everything on?', 'Every switch goes on, except logging Steam games from here: with a linked Steam account that would count them twice.', () => setFeatures(api.setAll(true)))}>All on</DialogButton>
+      <DialogButton onClick={() => sure('Turn everything off?', 'Vestigo stays installed and connected but shows and logs nothing.', () => setFeatures(api.setAll(false)))}>All off</DialogButton>
+      <DialogButton onClick={() => sure('Back to how it came?', 'Every switch goes back to its first setting. Your server stays connected.', () => setFeatures(api.resetFeatures()))}>Defaults</DialogButton>
+    </Focusable>
+    {([['page', 'Game pages'], ['library', 'Library'], ['play', 'While you play'], ['quick', 'Quick menu']] as const).map(([group, title]) => <div key={group}>
+      <div style={{ margin: '22px 0 4px', fontSize: 18, fontWeight: 700 }}>{title}</div><Switches group={group} /></div>)}
+  </>;
+}

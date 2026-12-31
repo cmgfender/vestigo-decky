@@ -1,0 +1,43 @@
+# Vestigo for Decky
+
+Your Vestigo library on your Steam Deck, or on any device with SteamOS and [Decky Loader](https://decky.xyz). It needs your own Vestigo server, version 1.3 or later.
+
+## What it does
+
+Each of these has its own switch, and works the moment you flip it.
+
+- **On every game's page:** your time on every platform, how long is left, achievements, status and rating, ProtonDB rating and how many people are playing now. Non-Steam games get the card too, without the last two.
+- **On covers:** a small sign for playing, paused, beaten, 100% and dropped.
+- **In the game menu:** "Vestigo" opens the details, where you set the status and rating.
+- **While you play:** non-Steam games are logged to Vestigo. Time asleep or paused is left out. If the server is away, plays wait on the Deck and are sent later, once.
+- **After a game:** how long you played and your total. Vestigo then reads your Steam account, so its numbers are up to date.
+- **Reminders:** for a break, and for a daily limit. Off until you turn them on.
+- **Quick menu:** the running game with a pause button, this week, what to play next, a timer and your last plays.
+- **Full screen:** stats, a year of days, suggestions by the time you have, every switch.
+
+## Install
+
+1. Decky settings, General: turn on Developer mode.
+2. Decky settings, Developer: Install plugin from ZIP file, and pick `vestigo-decky.zip`.
+3. Open Vestigo in the quick menu and connect your server. It looks for one on your network; you can also type the address.
+
+With a password on the server, type it once: the plugin makes itself a key and does not keep the password. On a server with several people, make an API key in Vestigo's settings instead.
+
+## What leaves the device
+
+- Your server gets the plays you log and the changes you make.
+- protondb.com and Steam are asked about the game whose page you open, only while those two switches are on. They get its Steam number and nothing else.
+
+## Good to know
+
+- Leave "Log Steam games from here" off when Vestigo has your Steam account. The plugin won't turn it on while an account is linked, but if you link one later, turn it off yourself, or those hours count twice.
+- Pausing freezes the whole game. Online games will disconnect.
+- Uninstalling takes the device's key back from the server when it can be reached.
+
+## Work on it
+
+`npm ci`, then `npm run package` makes `out/vestigo-decky.zip`.
+
+- `python3 tests/test_unit.py`: the background part by itself.
+- `VESTIGO_SERVER=/path/to/playtracker python3 tests/test_server.py`: against a real server.
+- `VESTIGO_URL=http://… node tests/preview/check.mjs`: every screen and switch in a stand-in Steam. It changes that server, so use a throwaway one.

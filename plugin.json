@@ -1,0 +1,11 @@
+{
+  "name": "Vestigo",
+  "author": "Vestigo",
+  "flags": [],
+  "api_version": 1,
+  "publish": {
+    "tags": ["playtime", "tracker", "library", "hltb", "protondb"],
+    "description": "Your whole game history on your Steam Deck: time on every platform, how long is left, status on every cover, and non-Steam games logged as you play. For your own Vestigo server.",
+    "image": ""
+  }
+}

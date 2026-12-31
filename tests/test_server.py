@@ -130,6 +130,58 @@ class Real(unittest.IsolatedAsyncioTestCase):
         await self.ok(p.choose_game(8, other)); await self.play(p, 8, "zc.exe", 5)
         self.assertEqual(p.client.get(f"/games/{other['id']}")["minutes"], 5)
 
+    def account(self, s, platform, state="{}", enabled=1):
+        import sqlite3
+        d = sqlite3.connect(s.db, timeout=10); n = int(time.time() * 1000)
+        cols = {r[1]: r for r in d.execute("pragma table_info(accounts)")}
+        row = {"platform": platform, "name": platform, "config": json.dumps({"steam_id": "76561197960287930", "api_key": "0" * 32} if platform == "steam" else {}), "state": state, "enabled": enabled, "created_at": n}
+        row = {k: v for k, v in row.items() if k in cols}
+        i = d.execute(f"insert into accounts({','.join(row)}) values({','.join('?' * len(row))})", list(row.values())).lastrowid; d.commit(); d.close(); return i
+    def entry(self, s, game, account, platform, minutes, sessions=()):
+        import sqlite3
+        d = sqlite3.connect(s.db, timeout=10); n = int(time.time() * 1000)
+        cols = [r[1] for r in d.execute("pragma table_info(entries)")]
+        row = {k: v for k, v in {"game_id": game, "account_id": account, "platform": platform, "ext_id": "1145360", "title": "X", "playtime_min": minutes, "baseline_min": minutes, "first_seen_at": n, "created_at": n, "updated_at": n}.items() if k in cols}
+        e = d.execute(f"insert into entries({','.join(row)}) values({','.join('?' * len(row))})", list(row.values())).lastrowid
+        for a, b, m in sessions:
+            d.execute("insert into sessions(entry_id, source, kind, minutes, window_start, window_end, started_at, ended_at, confidence, created_at) values(?,'sync','play',?,?,?,?,?,'exact',?)", (e, m, a, b, a, b, n))
+        d.commit(); d.close(); return e
+
+    async def test_steam_with_live_presence_is_left_alone(self):
+        s = self.server(); p = self.fresh(); await self.ok(p.connect(s.url, "", "")); await self.ok(p.set_feature("ask_first", False))
+        await self.ok(p.set_feature("log_steam", True))   # (allowed: no account yet)
+        g = p.client.call("POST", "/games", {"title": "Hades"}); a = self.account(s, "steam"); self.entry(s, g["id"], a, "steam", 600)
+        p.library.refresh(); sent = []; real = p.client.call
+        def call(method, path, *k, **kw):
+            if method != "GET": sent.append((method, path))
+            return real(method, path, *k, **kw)
+        p.client.call = call
+        g_ = type(p)._sync_steam.__globals__; g_["STEAM_SECONDS"] = g_["LIVE_SECONDS"] = 0
+        self.assertTrue(p.client.get("/accounts")[0]["presence"]["enabled"])
+        await self.play(p, 1145360, "Hades", 60, steam=True)
+        self.assertEqual(sent, [])                          # (nothing logged, nothing synced: the server does it)
+        self.assertEqual(p.plays.waiting(), []); self.assertEqual(p.client.get("/sessions")["total"], 0)
+        full = p.client.get(f"/games/{g['id']}"); self.assertEqual((full["minutes"], full["status"]), (600, g["status"]))
+        self.assertFalse((await p.set_feature("log_steam", True))["ok"])
+        # the same game outside Steam: logged beside Steam's hours, which stay as they were
+        await self.play(p, 3_000_000_009, "Hades", 20); full = p.client.get(f"/games/{g['id']}")
+        self.assertEqual(sorted((e["platform"], e["playtime_min"]) for e in full["entries"]), [("manual", 20), ("steam", 600)])
+
+    async def test_play_that_something_else_counted(self):
+        s = self.server(); p = self.fresh(); await self.ok(p.connect(s.url, "", "")); await self.ok(p.set_feature("ask_first", False))
+        g = p.client.call("POST", "/games", {"title": "Halo"}); a = self.account(s, "xbox", enabled=0); now = p.tracker.clock.w
+        self.entry(s, g["id"], a, "xbox", 30, [(now + 2 * MIN, now + 31 * MIN, 29)])
+        await self.play(p, 9, "Halo", 30); self.assertEqual(p.client.get("/sessions")["total"], 1)
+        # told only later: ours goes, theirs stays, and an earlier play of ours too
+        await self.play(p, 9, "Halo", 45); self.assertEqual(p.client.get("/sessions")["total"], 2); end = p.tracker.clock.w
+        self.assertEqual(p.plays.take_back(p.client, end), 0)
+        import sqlite3
+        d = sqlite3.connect(s.db, timeout=10); e = d.execute("select id from entries where account_id=?", (a,)).fetchone()[0]
+        d.execute("insert into sessions(entry_id, source, kind, minutes, window_start, window_end, started_at, ended_at, confidence, created_at) values(?,'sync','play',44,?,?,?,?,'exact',?)", (e, end - 45 * MIN, end, end - 45 * MIN, end, end)); d.commit(); d.close()
+        self.assertEqual(p.plays.take_back(p.client, end), 1); rows = p.client.get("/sessions")["items"]
+        self.assertEqual({r["source"] for r in rows}, {"sync"}); self.assertEqual(len(rows), 2)
+        self.assertEqual(p.plays.take_back(p.client, end), 0)
+
     async def test_refused_key_keeps_play(self):
         s = self.server(password="hunter22"); p = self.fresh(); await self.ok(p.connect(s.url, "hunter22", "")); await self.ok(p.set_feature("ask_first", False))
         p.client.token = "bad"; await self.play(p, 7, "Tunic", 20)

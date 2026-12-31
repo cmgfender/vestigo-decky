@@ -56,7 +56,7 @@ try {
   await go('/vestigo/pages'); await p.getByRole('switch', { name: 'Vestigo card' }).click(); await go('/library/app/1245620'); await p.waitForTimeout(500); ok('the whole card off', !(await p.locator(card).count()));
 
   // Home
-  await go('/library/home'); await see('Carry on'); const home = p.locator('.vestigo-home'); ok('one row on Home, between the recent games and the tabs', (await home.count()) === 1 && await p.evaluate(() => { const h = document.querySelector('.vestigo-home'); return h.previousElementSibling.className === 'recents' && h.nextElementSibling.className === 'tabs'; }));
+  await go('/library/home'); await see('Carry on'); const home = p.locator('.vestigo-home'); ok('one row on Home, between the recent games and the tabs', (await home.count()) === 1 && await p.evaluate(() => { const h = document.querySelector('.vestigo-home'); return h.previousElementSibling.className === 'recents-box' && h.nextElementSibling.className === 'tabs'; }));
   await p.evaluate(() => window.redraw()); await p.waitForTimeout(200); ok('still one when Home draws again', (await home.count()) === 1); ok('nothing odd on it', !/undefined|NaN|\[object|null/.test(await home.innerText()));
   await home.getByText('Carry on').click(); await see('Last plays'); ok('Carry on opens the game', true);
   await go('/vestigo/covers'); await p.getByRole('switch', { name: 'Vestigo on Home' }).click(); await go('/library/home'); await p.waitForTimeout(400); ok('Home row off', !(await home.count()));

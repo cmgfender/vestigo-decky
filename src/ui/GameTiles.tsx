@@ -3,6 +3,7 @@ import { type CSSProperties, type ReactNode, useEffect, useState } from 'react';
 import { FaBolt } from 'react-icons/fa';
 import { api, type About, type Features, type Known, type Unlock } from '../lib/api';
 import { coverApp, type Tile } from '../lib/steam';
+import { useLight } from '../lib/store';
 import { useTint } from '../lib/tint';
 import { tips } from '../lib/tips';
 import { nth, soon, time, when } from '../lib/words';
@@ -40,7 +41,8 @@ function Months({ rows }: { rows: { key: string; minutes: number }[] }) {
 
 export function GameTiles({ tile, game: g, about, f }: { tile: Tile; game: Known; about: About | null; f: Features }) {
   const [focused, setFocused] = useState(false);
-  const tint = useTint(tile.steam ? tile.appid : coverApp(g.cover_url), f.page_tint && !f.light);
+  const light = useLight();
+  const tint = useTint(tile.steam ? tile.appid : coverApp(g.cover_url), f.page_tint && !light);
   const [easiest, setEasiest] = useState<Unlock>();
   const open = f.page_tip && f.page_achievements && !g.stale && !!g.achievements && g.achievements.unlocked < g.achievements.total;
   useEffect(() => {

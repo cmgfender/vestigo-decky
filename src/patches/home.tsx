@@ -12,12 +12,15 @@ const ROUTE = '/library/home', KEY = 'vestigo-home', MEMO = Symbol.for('react.me
 const plainFunction = (t: any) => typeof t === 'function' && !t.prototype?.isReactComponent;
 const isRecents = (x: any) => !!x?.props && 'autoFocus' in x.props && 'showBackground' in x.props;
 
+/** In the wrappers Steam puts around the recent games (a focus group, an error boundary), never in a neighbour's list. */
+const holds = (x: any, deep = 4): boolean => isRecents(x) || (deep > 0 && !!x?.props?.children && !Array.isArray(x.props.children) && holds(x.props.children, deep - 1));
+
 /** Our row right after the recent games, once. */
 export function addRow(tree: any): any {
   try {
-    const box = nearest(tree, (x) => Array.isArray(x?.props?.children) && x.props.children.some(isRecents));
+    const box = nearest(tree, (x) => Array.isArray(x?.props?.children) && x.props.children.some((c: any) => holds(c)));
     const list: any[] | undefined = box?.props.children;
-    if (list && !list.some((c) => c?.key === KEY)) list.splice(list.findIndex(isRecents) + 1, 0, <Safe key={KEY} name="home"><HomeRow /></Safe>);
+    if (list && !list.some((c) => c?.key === KEY)) list.splice(list.findIndex((c) => holds(c)) + 1, 0, <Safe key={KEY} name="home"><HomeRow /></Safe>);
   } catch (e) { console.warn('[Vestigo] Home stays as Steam draws it', e); }
   return tree;
 }

@@ -10,6 +10,7 @@ const w = window as any;
 w.steamModules ??= [];
 export const findModuleExport = (f: any) => w.steamModules.flatMap((m: any) => Object.values(m)).find((e: any) => { try { return f(e); } catch { return false; } });
 export const findModuleDetailsByExport = (f: any) => { for (const m of w.steamModules) for (const e of Object.values(m)) if (f(e)) return [m, e]; return []; };
+export const fakeRenderComponent = (f: any) => f({});
 export const moduleScopes = new Map();
 
 let modal: ReactNode = null, path = '/';

@@ -4,7 +4,7 @@ export type Status = 'unset' | 'backlog' | 'playing' | 'paused' | 'beaten' | 'co
 export type Corner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
 export interface Features {
-  page: boolean; page_time: boolean; page_left: boolean; page_achievements: boolean; page_status: boolean; page_history: boolean; page_reviews: boolean; page_size: 'full' | 'slim'; light: boolean; page_tip: boolean; page_tint: boolean; home: boolean; badge_hours: boolean; celebrate: boolean; quick_fact: boolean; quick_tidy: boolean; page_proton: boolean; page_players: boolean;
+  page: boolean; page_time: boolean; page_left: boolean; page_achievements: boolean; page_status: boolean; page_history: boolean; page_reviews: boolean; page_size: 'full' | 'slim'; light: boolean; battery: boolean; page_tip: boolean; page_tint: boolean; home: boolean; badge_hours: boolean; celebrate: boolean; quick_fact: boolean; quick_tidy: boolean; page_proton: boolean; page_players: boolean;
   badges: boolean; badge_backlog: boolean; menu: boolean;
   log_other: boolean; ask_first: boolean; log_steam: boolean; sync_after: boolean; summary: boolean; breaks: boolean; limit: boolean;
   quick_now: boolean; quick_today: boolean; quick_next: boolean; quick_timer: boolean; quick_recent: boolean; quick_pause: boolean;
@@ -23,6 +23,8 @@ export interface State {
   version: string;
   server: { url: string; version: string | null; writes: boolean } | null;
   online: boolean | null; refused: boolean;
+  /** Battery saver is at work: its switch is on and the Deck is on its battery. */
+  saving: boolean;
   features: Features; plays: Play[]; never: { appid: number; name: string }[]; running: Running[];
 }
 

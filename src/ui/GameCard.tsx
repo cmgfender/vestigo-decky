@@ -2,7 +2,7 @@ import { Focusable } from '@decky/ui';
 import { type ReactNode, useEffect, useState } from 'react';
 import { FaStar } from 'react-icons/fa';
 import { api, type About, type Forecast, type GameInfo, type Known } from '../lib/api';
-import { useFeatures, useAway, usePage, useVestigo } from '../lib/store';
+import { useFeatures, useAway, usePage, useVestigo, useSaving } from '../lib/store';
 import type { Tile } from '../lib/steam';
 import { STATUS, time } from '../lib/words';
 import { Bar, Mark, Safe } from './bits';
@@ -56,7 +56,8 @@ export function GameCard({ tile }: { tile: Tile }) {
 function Card({ tile }: { tile: Tile }) {
   const f = useFeatures()!, server = !!useVestigo()?.server;
   const game = useGame(tile);
-  const about = useAbout(tile, f.page_proton, f.page_players);
+  const saving = useSaving();
+  const about = useAbout(tile, f.page_proton && !saving, f.page_players && !saving);
   const [focused, setFocused] = useState(false);
 
   // (its room is kept from the start: the Play button must not jump under your thumb)

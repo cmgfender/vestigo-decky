@@ -1,7 +1,7 @@
 import { addEventListener, definePlugin, removeEventListener, routerHook, toaster } from '@decky/api';
 import { staticClasses } from '@decky/ui';
 import { api } from './lib/api';
-import { getState, startStore } from './lib/store';
+import { getState, isSaving, startStore } from './lib/store';
 import { watchGames, type Tile } from './lib/steam';
 import { time } from './lib/words';
 import { markPassed } from './lib/tips';
@@ -45,7 +45,7 @@ export default definePlugin(() => {
       first: (now) => quiet(api.running(now)),
       started: (t) => quiet(api.started(t.appid, t.name, t.steam)),
       stopped: (t) => quiet(ended(t)),
-    })),
+    }, isSaving)),
     start('game page', patchGamePage),
     start('home', patchHome),
     start('covers', patchCovers),

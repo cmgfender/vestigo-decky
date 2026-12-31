@@ -3,7 +3,7 @@ import { ButtonItem, DialogButton, Focusable, Navigation, PanelSection, PanelSec
 import { useEffect, useState } from 'react';
 import { FaChartBar, FaPause, FaPlay, FaSlidersH } from 'react-icons/fa';
 import { api, type Glance, type Running, type Said as Parts, type Session, type Tidy, type Timer } from '../lib/api';
-import { refresh, useNamed, useVestigo } from '../lib/store';
+import { refresh, useNamed, useVestigo, useSaving } from '../lib/store';
 import { clock, plural, STATUS, time, when } from '../lib/words';
 import { Bars } from './charts';
 import { Bar, Muted } from './bits';
@@ -19,13 +19,14 @@ const row = { padding: '8px 10px', width: '100%', minWidth: 0 } as const;
 
 /** Seconds that go on counting between two looks at the background part. */
 function useSeconds(from: number, on: boolean) {
+  const saving = useSaving();
   const [at, set] = useState({ from, since: Date.now(), now: Date.now() });
   useEffect(() => {
     set({ from, since: Date.now(), now: Date.now() });
     if (!on) return;
-    const t = setInterval(() => set((s) => ({ ...s, now: Date.now() })), 1000);
+    const t = setInterval(() => set((s) => ({ ...s, now: Date.now() })), saving ? 30_000 : 1000);
     return () => clearInterval(t);
-  }, [from, on]);
+  }, [from, on, saving]);
   return at.from + Math.floor((at.now - at.since) / 1000);
 }
 
@@ -56,7 +57,7 @@ function Today({ on }: { on: boolean }) {
   if (!data) return error ? <PanelSectionRow><Muted>{error}</Muted></PanelSectionRow> : null;
   return <PanelSectionRow><div style={{ padding: '4px 0' }}>
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-      <div><span style={{ fontSize: 22, fontWeight: 700 }}>{time(data.today.minutes)}</span> <span style={{ color: '#a5adbd', fontSize: 13 }}>today</span></div>
+      <div><span style={{ fontSize: 22, fontWeight: 700, color: '#fff' }}>{time(data.today.minutes)}</span> <span style={{ color: '#a5adbd', fontSize: 13 }}>today</span></div>
       <div style={{ fontSize: 13, color: '#d5dae4' }}>{`${time(data.week.minutes)} in 7 days`}</div>
     </div>
     <Bars height={54} rows={data.week.days.map((d) => ({ key: d.day, minutes: d.minutes }))} label={(k) => new Date(`${k}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short' })} />
@@ -139,6 +140,7 @@ export function QuickMenu() {
     {state.refused && <PanelSection title="Not connected"><PanelSectionRow><Muted>Your server no longer takes this Deck's key.</Muted></PanelSectionRow>
       <PanelSectionRow><ButtonItem layout="below" onClick={() => go('/vestigo/server')}>Connect again</ButtonItem></PanelSectionRow></PanelSection>}
     {state.server && !state.refused && state.online === false && <PanelSection><PanelSectionRow><Muted style={{ color: '#ffd9a8' }}>Vestigo can't be reached right now. This is what it said last. What you play is kept and sent later.</Muted></PanelSectionRow></PanelSection>}
+    {state.saving && <PanelSection><PanelSectionRow><Muted style={{ color: '#b9f0c4' }}>Battery saver is on until you plug in.</Muted></PanelSectionRow></PanelSection>}
     {f.quick_now && !!state.running.length && <PanelSection title="Playing now">{state.running.map((g) => <Now key={g.appid} game={g} pause={f.quick_pause} on={visible} />)}</PanelSection>}
     {waits && <PanelSection title="Your plays"><PanelSectionRow><Waiting /></PanelSectionRow></PanelSection>}
     {state.server && !state.refused && <>

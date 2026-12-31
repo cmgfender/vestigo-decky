@@ -1,5 +1,5 @@
 // A stand-in for Steam's screens, built in the shapes the patches look for.
-import { Component, memo, useEffect, useState } from 'react';
+import { Component, Fragment, memo, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { useToasts } from '@decky/api';
 import { MenuItem, useModal, usePath } from '@decky/ui';
@@ -23,7 +23,7 @@ class GameMenu extends Component<any> {
   render() { return <MenuBody overview={this.props.overview} />; }
 }
 const MenuBody = ({ overview: o }: any) => <div className="menu"><b>{o.display_name}</b>{[<MenuItem key="play" onSelected={() => 'launchSource'}>Play</MenuItem>, <MenuItem key="fav">Add to Favorites</MenuItem>, <MenuItem key="col">Add to</MenuItem>, <MenuItem key="man">Manage</MenuItem>, <MenuItem key="prop" onSelected={() => 'AppProperties'}>Properties…</MenuItem>]}</div>;
-w.steamModules = [{ a: Picture, b: Tile }, { m: GameMenu }];
+w.steamModules = [{ a: Picture, b: Tile }, { m: function GameMenuMaker(props: any) { const nav = {}, inst = {}; return <GameMenu navigator={nav} instance={inst} {...props} />; } }];
 
 const Hero = ({ o }: any) => <div className="hero"><img className="art" src={`${CDN}/${o.appid}/library_hero.jpg`} onError={(e) => { e.currentTarget.style.display = 'none'; }} /><img className="logo" src={`${CDN}/${o.appid}/logo.png`} onError={(e) => { e.currentTarget.style.display = 'none'; }} />{o.appid >= 0x80000000 && <h1 className="logo">{o.display_name}</h1>}</div>;
 const PlayBar = ({ overview: o }: any) => <><div className="playbar"><button className="play"><FaPlay size={14} />Play</button><div><small>LAST PLAYED</small>Dec 29</div><div><small>PLAY TIME</small>{o.appid >= 0x80000000 ? '-' : ({ 1245620: '150', 1086940: '217', 1145360: '127', 753640: '8.7' } as any)[o.appid] + ' hours'}</div><span style={{ flex: 1 }} /><FaCog /><FaInfoCircle /></div><div className="tabs"><span className="on">Activity</span><span>Your Stuff</span><span>Community</span><span>Game Info</span></div><div className="blocks"><div /><div /></div></>;
@@ -43,7 +43,7 @@ function GamePage({ id }: { id: number }) {
 
 // Home: a route whose one child is a plain function that returns a memo, with the recent games inside
 const Recents = (_: { autoFocus: boolean; showBackground: boolean }) => <div className="recents"><img className="art" src={`${CDN}/1245620/library_hero.jpg`} /><div className="caps">{GAMES.slice(0, 6).map((g, i) => <img key={g[0]} className={i ? '' : 'first'} src={`${CDN}/${g[0]}/${i ? 'library_600x900' : 'header'}.jpg`} />)}</div></div>;
-const Home = memo(function Home() { return <div className="home">{[<Recents key="r" autoFocus showBackground />, <div key="t" className="tabs"><span className="on">What's New</span><span>Friends</span><span>Recommended</span></div>]}</div>; });
+const Home = memo(function Home() { return <div className="home">{[<div key="r" className="recents-box"><Fragment><Recents autoFocus showBackground /></Fragment></div>, <div key="t" className="tabs"><span className="on">What's New</span><span>Friends</span><span>Recommended</span></div>]}</div>; });
 function HomePage() {
   const [route] = useState(() => { const r: any = { path: '/library/home', children: { ...(<Frame />) } }; w.patches.get('/library/home')?.(r); return r; });
   return route.children;

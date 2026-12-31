@@ -41,7 +41,7 @@ function running(): Tile[] {
  * Tells which games started and stopped. Steam's own notice says a game changed but gives a non-Steam game
  * the number 0, so the notice only says when to look at the list of running games; a slow look finds what it missed.
  */
-export function watchGames(on: { first: (now: Tile[]) => void; started: (t: Tile) => void; stopped: (t: Tile) => void }): () => void {
+export function watchGames(on: { first: (now: Tile[]) => void; started: (t: Tile) => void; stopped: (t: Tile) => void }, slower: () => boolean = () => false): () => void {
   let known: Map<number, Tile> | null = null;
   const look = () => {
     if (!(window as any).SteamUIStore) return; // (Steam's screen is still loading)
@@ -54,7 +54,9 @@ export function watchGames(on: { first: (now: Tile[]) => void; started: (t: Tile
     for (const [id, t] of now) if (!before.has(id)) on.started(t);
   };
   look();
-  const every = setInterval(look, 5000);
+  let every: ReturnType<typeof setTimeout>;
+  const again = () => { every = setTimeout(() => { look(); again(); }, slower() ? 30_000 : 5000); };
+  again();
   const soon: ReturnType<typeof setTimeout>[] = [];
   let notice: { unregister?: () => void } | undefined;
   try {
@@ -64,7 +66,19 @@ export function watchGames(on: { first: (now: Tile[]) => void; started: (t: Tile
       if (soon.length > 20) soon.splice(0, 10);
     });
   } catch { /* the slow look does it */ }
-  return () => { clearInterval(every); soon.forEach(clearTimeout); try { notice?.unregister?.(); } catch { /* gone already */ } };
+  return () => { clearTimeout(every); soon.forEach(clearTimeout); try { notice?.unregister?.(); } catch { /* gone already */ } };
+}
+
+/** Calls when the charger goes in or out. Steam says more (each percent), which is not passed on. */
+export function watchPower(changed: () => void): () => void {
+  let was: unknown;
+  try {
+    const notice = (window as any).SteamClient?.System?.RegisterForBatteryStateChanges?.((b: any) => {
+      const now = b?.eACState;
+      if (now !== was) { was = now; changed(); }
+    });
+    return () => { try { notice?.unregister?.(); } catch { /* gone already */ } };
+  } catch { return () => {}; } // (then it is seen when the quick menu opens, or at the next look at a running game)
 }
 
 /** The Steam number in a cover's address. */

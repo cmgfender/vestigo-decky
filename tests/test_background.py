@@ -144,5 +144,36 @@ class Kept(unittest.TestCase):
         p.plays.trim(); self.assertEqual((len(p.plays.rows), len(p.plays.waiting())), (31, 1))
 
 
+    def test_power(self):
+        root = tempfile.mkdtemp()
+        def supply(name, **files):
+            os.makedirs(os.path.join(root, name), exist_ok=True)
+            for k, v in files.items():
+                with open(os.path.join(root, name, k), "w") as f: f.write(v + "\n")
+        on = main.power.on_battery
+        self.assertFalse(on(root)); supply("ACAD", type="Mains", online="0"); self.assertFalse(on(root))
+        supply("pad", type="Battery", scope="Device", status="Discharging"); self.assertFalse(on(root))
+        supply("BAT1", type="Battery", status="Discharging"); self.assertTrue(on(root))
+        for s in ("Charging", "Full", "Not charging", "Unknown"): supply("BAT1", status=s); self.assertFalse(on(root))
+
+    def test_battery_saver(self):
+        async def go():
+            real, old = main.power.on_battery, dict(main.SAVING); p = plugin(Server()); out = [True]; main.power.on_battery = lambda: out[0]
+            try:
+                self.assertFalse((await p.state())["saving"])            # (the switch is off)
+                await p.set_feature("battery", True); self.assertTrue((await p.state())["saving"])
+                await p.set_all(False); self.assertTrue(p.features["battery"]); await p.set_all(True); self.assertFalse(p.features["light"])
+                await asyncio.sleep(0); self.assertEqual(said.count(("power",)), 1)
+                p.nudge.clear(); out[0] = False; self.assertFalse((await p.state())["saving"]); self.assertTrue(p.nudge.is_set())
+                # far fewer looks and saves, and the same time counted
+                out[0] = True; p.check_power(); looks, saves = [], []; main.LOOK_SECONDS, main.SAVING["look"] = 0.01, 0.05
+                tick = p.tracker.tick; p.tracker.tick = lambda: looks.append(1) or tick(); p.write_down = lambda: saves.append(1)
+                p._start(5, "X", False); p.written = time.monotonic(); t = asyncio.ensure_future(p.looking()); await asyncio.sleep(0.32); few = len(looks); self.assertEqual(saves, [])
+                p.frozen.add(5); main.process.asked_to_close = lambda a: False; looks.clear(); await asyncio.sleep(0.3); self.assertGreater(len(looks), few * 2)
+                t.cancel()
+            finally: main.power.on_battery = real; main.SAVING.update(old); main.LOOK_SECONDS = 10
+        asyncio.run(go())
+
+
 if __name__ == "__main__":
     unittest.main()

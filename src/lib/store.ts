@@ -1,7 +1,7 @@
 import { addEventListener, removeEventListener } from '@decky/api';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { api, type Answer, type Features, type State, type Status } from './api';
-import type { Tile } from './steam';
+import { watchPower, type Tile } from './steam';
 
 const listeners = new Set<() => void>();
 let state: State | null = null;
@@ -25,6 +25,12 @@ export const getState = () => state;
 export const useVestigo = () => useSyncExternalStore(subscribe, () => state);
 /** The switches alone: a cover must not be drawn again because a clock moved on. */
 export const useFeatures = () => useSyncExternalStore(subscribe, () => state?.features);
+/** Battery saver at work now. */
+export const isSaving = () => !!state?.saving;
+export const useSaving = () => useSyncExternalStore(subscribe, isSaving);
+/** Draw it plain: Potato mode, or Battery saver at work. */
+export const isLight = () => !!state?.features.light || isSaving();
+export const useLight = () => useSyncExternalStore(subscribe, isLight);
 /** True while the server can't be reached. */
 export const useAway = () => useSyncExternalStore(subscribe, () => !!state?.server && state.online === false);
 /** Goes up when the library changed: what is on screen reads again. */
@@ -155,8 +161,13 @@ export function startStore(): () => void {
   const a = addEventListener('plays', changed);
   const d = addEventListener('online', changed);
   const b = addEventListener('paused', changed);
+  const e = addEventListener('power', changed);
+  let late: ReturnType<typeof setTimeout> | undefined;
+  const look = () => { if (state?.features.battery) refresh(); };
+  const power = watchPower(() => { look(); clearTimeout(late); late = setTimeout(look, 4000); }); // (the kernel may say it a moment after Steam)
   const c = addEventListener('library', lib);
   return () => {
+    power(); clearTimeout(late); removeEventListener('power', e);
     removeEventListener('plays', a); removeEventListener('online', d); removeEventListener('paused', b); removeEventListener('library', c);
     if (asking) clearTimeout(asking);
     clearTimeout(retry);

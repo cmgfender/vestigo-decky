@@ -2,6 +2,7 @@
 
 SWITCHES = {
     "light": False,          # Potato mode: no big pictures, no colours from them, no motion
+    "battery": False,        # Battery saver: Potato mode and less work behind it, only while on the battery
     # game pages
     "page": True,            # the Vestigo card on a game's page
     "page_time": True,       # your time in it, on every platform

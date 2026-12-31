@@ -1,4 +1,4 @@
-import { afterPatch, findModuleExport, MenuItem } from '@decky/ui';
+import { afterPatch, fakeRenderComponent, findModuleExport, MenuItem, moduleScopes } from '@decky/ui';
 import { cloneElement, isValidElement } from 'react';
 import { getState } from '../lib/store';
 import { tileOf, type Tile } from '../lib/steam';
@@ -50,10 +50,25 @@ function cloneAs(el: any, tile: Tile, depth: number) {
   return <Type key={el.key ?? undefined} {...el.props} vestigoTile={tile} vestigoDepth={depth} />;
 }
 
+const isMenu = (e: any) => { try { return !!(e?.prototype?.AddToNewCollection && e.prototype.AddToFavorites && e.prototype.BuildManageSubmenu); } catch { return false; } };
+const isMaker = (e: any) => typeof e === 'function' && !e.prototype?.render && /navigator:\s*[\w$]+,\s*instance:/.test(Function.prototype.toString.call(e).slice(0, 600));
+
+/** The menu's class: handed out by its module, or kept inside it, or only reached through the small function that draws it. */
+export function findMenu(): any {
+  const ways = [
+    () => findModuleExport(isMenu),
+    () => { for (const s of (moduleScopes as any)?.values?.() ?? []) for (const n in s) { let v; try { v = s[n]; } catch { continue; } if (isMenu(v)) return v; } return null; },
+    () => { const maker = findModuleExport(isMaker); const type = maker && (fakeRenderComponent(maker as any) as any)?.type; return isMenu(type) ? type : null; },
+  ];
+  for (const way of ways) { try { const m = way(); if (m) return m; } catch { /* the next way */ } }
+  return null;
+}
+
 export function patchMenu(): () => void {
-  const Menu: any = findModuleExport((e: any) => e?.prototype?.AddToNewCollection && e.prototype.AddToFavorites && e.prototype.BuildManageSubmenu);
+  const Menu = findMenu();
   if (!Menu) { console.warn('[Vestigo] Steam\'s game menu was not found: no Vestigo line in it'); return () => {}; }
   live = true;
+  // (Steam locks each opened menu's own render at its first draw, so the line is put in there: a menu is opened anew each time)
   const patch = afterPatch(Menu.prototype, 'render', function (this: any, _args: any[], ret: any) {
     try { return reach(ret, tileOf(this?.props?.overview)); } catch { return ret; }
   });

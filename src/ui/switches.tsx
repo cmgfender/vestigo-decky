@@ -2,7 +2,7 @@ import { toaster } from '@decky/api';
 import { ConfirmModal, DialogButton, DropdownItem, Focusable, showModal, SliderField, ToggleField } from '@decky/ui';
 import { useEffect, useRef, useState } from 'react';
 import { api, type Corner, type Features } from '../lib/api';
-import { setFeature, setFeatures, useFeatures, useVestigo } from '../lib/store';
+import { setFeature, setFeatures, useFeatures, useVestigo, useSaving } from '../lib/store';
 import { time } from '../lib/words';
 import { Muted } from './bits';
 
@@ -34,7 +34,7 @@ export const SWITCHES: Record<'page' | 'library' | 'play' | 'quick', Switch[]> =
     { key: 'log_other', label: 'Log non-Steam games', about: 'Emulators, Epic, GOG and everything else you added to Steam. Sleep and pauses are left out.' },
     { key: 'ask_first', under: 'log_other', label: 'Ask before logging a new one', about: 'One question the first time you play it.' },
     { key: 'log_steam', label: 'Log Steam games from here', about: 'Only if your Steam account is not linked in Vestigo. Otherwise the hours would count twice.' },
-    { key: 'sync_after', label: 'Update after a Steam game', about: 'Vestigo reads your Steam account a minute after you stop, so your time is up to date at once.' },
+    { key: 'sync_after', label: 'Update after a Steam game', about: 'Vestigo reads your Steam account shortly after you stop. With live presence on, your server does this by itself and nothing is asked twice.' },
     { key: 'summary', label: 'Summary when you stop', about: 'How long you played, and your total.' },
     { key: 'celebrate', label: 'Celebrate round hours', about: 'A note when you pass 10, 50, 100 hours and so on in a game.' },
     { key: 'breaks', label: 'Break reminder', about: 'A small note while you play.' },
@@ -95,6 +95,7 @@ function Never() {
 }
 
 export function Everything() {
+  const saving = useSaving();
   const sure = (title: string, about: string, yes: () => void) => showModal(<ConfirmModal strTitle={title} strDescription={about} strOKButtonText="Yes" onOK={yes} />);
   return <>
     <Muted style={{ marginBottom: 12, fontSize: 15 }}>Every part of Vestigo has its own switch. Turn off what you don't want and it is gone, without a restart.</Muted>
@@ -104,6 +105,7 @@ export function Everything() {
       <DialogButton onClick={() => sure('Back to how it came?', 'Every switch goes back to its first setting. Your server stays connected.', () => setFeatures(api.resetFeatures()))}>Defaults</DialogButton>
     </Focusable>
     <div style={{ height: 12 }} /><Toggle item={{ key: 'light', label: 'Potato mode', about: 'Leaves out the big pictures, the colours taken from them and all motion. For when every bit of speed and network counts.' }} />
+    <Toggle item={{ key: 'battery', label: 'Battery saver', about: `Everything Potato mode does, and less work behind it: no ProtonDB or player counts, and far fewer looks and saves. Only while you are unplugged; it stops by itself on the charger.${saving ? ' It is working now.' : ''}` }} />
     {([['page', 'Game pages'], ['library', 'Home and library'], ['play', 'While you play'], ['quick', 'Quick menu']] as const).map(([group, title]) => <div key={group}>
       <div style={{ margin: '22px 0 4px', fontSize: 18, fontWeight: 700 }}>{title}</div><Switches group={group} /></div>)}
   </>;

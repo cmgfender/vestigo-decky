@@ -51,6 +51,17 @@ try {
   ok(`Potato mode: no pictures (${pictures})`, pictures === 0); await go('/library/home'); await shot('potato-home'); ok('and Home still has its row', (await p.locator('.vestigo-home').count()) === 1);
   await go('/vestigo/switches'); await p.getByRole('switch', { name: 'Potato mode' }).click(); await p.waitForTimeout(300);
 
+  // Battery saver: only at work while unplugged
+  const plug = async (out) => { await call('_unplug', out); await call('state'); await p.evaluate(() => window.pump()); await p.waitForTimeout(400); };
+  await plug(false); await p.getByRole('switch', { name: 'Battery saver' }).click(); await p.waitForTimeout(400);
+  ok('Battery saver on the charger: nothing changes', (await call('state')).features.battery && !(await call('state')).saving);
+  await plug(true); ok('unplugged: it says so', /It is working now/.test(await text())); await shot('battery-switches');
+  await go('/library/app/1245620'); await p.locator(card).waitFor(); await p.waitForTimeout(700); ok('and the card has no ProtonDB and no players', !/ProtonDB|Playing now/.test(await p.locator(card).innerText())); await shot('battery-card');
+  await p.locator(card).click(); await p.waitForTimeout(600); ok(`and no big picture (${pictures})`, pictures === 0); await go('/x?quick', 900); ok('the quick menu says so', /Battery saver is on/.test(await p.locator('.qam').innerText()));
+  await plug(false); ok('plugged in: gone by itself', !/Battery saver is on/.test(await p.locator('.qam').innerText()));
+  await go('/library/app/1245620'); await p.waitForTimeout(900); ok('and ProtonDB is back', /ProtonDB/.test(await p.locator(card).innerText()));
+  await call('set_feature', 'battery', false); await go('/vestigo/switches');
+
   shut = true; await go('/library/app/3100000004', 1200); ok('server away: a card seen before is still there', (await p.locator(card).count()) === 1);
   await call('read', 'records', null); await p.waitForTimeout(900); await p.locator(card).click(); await p.waitForTimeout(700); await shot('away-seen'); ok('and its page says the numbers are old', /can't be reached/.test(await p.locator('#stage').innerText()));
   await go('/library/app/3100000007', 1500); await shot('away-card'); ok('and a game not seen before has what the kept list says', (await p.locator(card).count()) === 1);

@@ -24,6 +24,7 @@ class Web(http.server.BaseHTTPRequestHandler):
         q = json.loads(self.rfile.read(int(self.headers["content-length"])))
         if q["name"] == "_events": out = events[q["args"][0]:]
         elif q["name"] == "_shift": p.tracker.games[str(q["args"][0])]["played"] = q["args"][1]; out = None
+        elif q["name"] == "_unplug": m.power.on_battery = lambda on=q["args"][0]: on; out = None
         else: out = run(getattr(p, q["name"])(*q["args"]))
         b = json.dumps(out).encode(); self.send_response(200); self.send_header("access-control-allow-origin", "*"); self.send_header("content-length", str(len(b))); self.end_headers(); self.wfile.write(b)
     def do_OPTIONS(self):

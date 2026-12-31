@@ -19,7 +19,7 @@ function NeedServer({ children }: { children: ReactNode }) {
   return <><Muted style={{ fontSize: 15, marginBottom: 12 }}>This needs your Vestigo server.</Muted><DialogButton style={{ width: 'auto' }} onClick={() => Navigation.Navigate('/vestigo/server')}>Connect Vestigo</DialogButton></>;
 }
 
-const Big = ({ value, note }: { value: string; note: string }) => <div style={{ flex: 1, background: 'rgba(255,255,255,.06)', borderRadius: 8, padding: '10px 14px' }}><div style={{ fontSize: 22, fontWeight: 700 }}>{value}</div><Muted>{note}</Muted></div>;
+const Big = ({ value, note }: { value: string; note: string }) => <div style={{ flex: 1, background: 'rgba(255,255,255,.06)', borderRadius: 8, padding: '10px 14px' }}><div style={{ fontSize: 22, fontWeight: 700, color: '#fff' }}>{value}</div><Muted>{note}</Muted></div>;
 
 function StatsPage() {
   const [range, setRange] = useState<'week' | 'month' | 'year'>('month');
@@ -63,7 +63,9 @@ function PlaysPage() {
 export function FullPage() {
   const state = useVestigo();
   const waits = state?.plays.filter((p) => p.state === 'ask' || p.state === 'stuck').length ?? 0;
-  const page = (route: string, title: string, icon: ReactNode, content: ReactNode) => ({ route: `/vestigo/${route}`, title, icon, content: <Safe name={title}>{content}</Safe> });
+  // (a column of its own: the box Steam puts a page in lies on its side, and down would not move)
+  // (visible is said out loud: Steam drops a line between pages when none after it says so, and then marks the wrong page)
+  const page = (route: string, title: string, icon: ReactNode, content: ReactNode) => ({ route: `/vestigo/${route}`, title, icon, visible: true, content: <Safe name={title}><Focusable flow-children="column">{content}</Focusable></Safe> });
   return <SidebarNavigation title="Vestigo" showTitle pages={[
     page('stats', 'Stats', <FaChartBar />, <NeedServer><StatsPage /></NeedServer>),
     page('year', 'Year in review', <FaCalendarAlt />, <NeedServer><YearPage /></NeedServer>),

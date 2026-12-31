@@ -11,6 +11,8 @@ from .client import Offline, Refused
 from .tracker import MINUTE
 
 KEEP_SENT = 30
+SLACK = 5 * MINUTE
+WATCH = 48 * 60 * MINUTE
 NOTE = "Played on a Steam Deck"
 
 
@@ -68,17 +70,72 @@ class Plays:
     def waiting(self):
         return [p for p in self.rows if p["state"] == "queued"]
 
-    def _there(self, client, game_id, p):
-        rows = client.get(f"/sessions?game_id={game_id}&source=manual&kind=all&limit=500")["items"]
-        return next((r for r in rows if r["started_at"] == p["start"] and r["ended_at"] == p["end"]), None)
+    def _sessions(self, client, game_id):
+        return client.get(f"/sessions?game_id={game_id}&kind=all&limit=500")["items"]
+
+    @staticmethod
+    def own(rows, p):
+        """This very play, sent before (its answer was lost on the way)."""
+        return next((r for r in rows if r["source"] == "manual" and r["started_at"] == p["start"] and r["ended_at"] == p["end"]), None)
+
+    def counted(self, rows, p):
+        """The same play as something else told Vestigo of it: a timer, a console account, another program."""
+        length = p["end"] - p["start"]
+        ours = {q.get("session_id") for q in self.rows if q["state"] == "sent"} - {None}
+        for r in rows:
+            if r["id"] in ours and r["source"] == "manual":
+                continue
+            if r["kind"] != "play" or (r["started_at"] == p["start"] and r["ended_at"] == p["end"] and r["source"] == "manual"):
+                continue
+            if r["platform"] == "steam" and not p["steam"]:
+                continue  # (Steam never counts what isn't from Steam: that is its own copy, played at another time)
+            if r["started_at"] and r["ended_at"]:
+                both = min(r["ended_at"], p["end"]) - max(r["started_at"], p["start"])
+                if both > 0 and both * 2 >= min(length, r["ended_at"] - r["started_at"]):
+                    return r
+            elif r["window_start"] and r["window_end"] and r["window_start"] <= p["start"] + SLACK and r["window_end"] >= p["end"] - SLACK \
+                    and abs(r["minutes"] - p["minutes"]) <= max(5, p["minutes"] * 0.2):
+                return r  # (only known to be somewhere in this stretch, and as long)
+        return None
+
+    def steam_counts(self, client):
+        """A linked Steam account, paused or not, has or will get these hours by itself."""
+        return any(a["platform"] == "steam" for a in client.get("/accounts"))
+
+    def leave_to_steam(self, client):
+        """Steam games logged here before the account was linked: the account has them, so they are not sent."""
+        if any(p["steam"] for p in self.waiting()) and self.steam_counts(client):
+            with self.file.lock:
+                self.rows[:] = [p for p in self.rows if not (p["steam"] and p["state"] == "queued")]
+                self.file.save()
+
+    def watched(self, now):
+        return [p for p in self.rows if p["state"] == "sent" and p.get("watch") and now - p["end"] < WATCH]
+
+    def take_back(self, client, now):
+        """A console account may tell of the same play hours later. Then ours goes, and only ours. Returns how many."""
+        gone = 0
+        for p in self.watched(now):
+            rows = self._sessions(client, p["game_id"])
+            mine = self.own(rows, p)
+            if mine and mine["id"] == p.get("session_id") and self.counted(rows, p):
+                client.call("DELETE", f"/sessions/{mine['id']}")
+                gone += 1
+            elif mine:
+                continue
+            p["watch"] = False
+            self.file.save()
+        return gone
 
     def send(self, client):
         """Sends what waits, oldest first. Returns the plays that arrived. Raises Offline when the server is away."""
         sent = []
+        self.leave_to_steam(client)
         for p in sorted(self.waiting(), key=lambda p: p["start"]):
             try:
                 game = self.library.resolve(p["appid"], p["name"])
-                there = self._there(client, game["id"], p)
+                rows = self._sessions(client, game["id"])
+                there = self.own(rows, p) or self.counted(rows, p)
                 if not there:
                     clock = client.get("/health").get("time") or 0
                     if clock and p["end"] > clock + 4 * MINUTE:
@@ -94,7 +151,8 @@ class Plays:
                 continue
             finally:
                 self.file.save()
-            p.update(state="sent", error=None, game_id=game["id"], title=game["title"], session_id=there.get("id"))
+            p.update(state="sent", error=None, game_id=game["id"], title=game["title"], session_id=there.get("id"),
+                     watch=any(e.get("account_id") and e["platform"] != "steam" for e in game.get("entries") or []))
             sent.append(p)
             self.trim()
         return sent

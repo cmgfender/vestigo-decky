@@ -6,7 +6,7 @@ import urllib.parse
 import decky
 
 from vestigo import client as net
-from vestigo import features, finder, process
+from vestigo import features, finder, power, process
 from vestigo.client import Client, Offline, Refused
 from vestigo.elsewhere import Elsewhere
 from vestigo.library import Library, Pages
@@ -16,9 +16,12 @@ from vestigo.tracker import Tracker
 
 LOOK_SECONDS = 10         # while a game runs; without one nothing looks
 KEEP_SECONDS = 60         # how often a running game is written down
+STEAM_SECONDS = 90        # after a Steam game closed
+LIVE_SECONDS = 6 * 60
 SEND_SECONDS = 60         # while something waits, longer each time the server stays away
 SLOWEST_SECONDS = 5 * 60
 LIBRARY_SECONDS = 30 * 60
+SAVING = {"look": 30, "keep": 5 * 60, "send": 5 * 60, "library": 3 * 60 * 60}  # the same four, in Battery saver
 STATUSES = ("unset", "backlog", "playing", "paused", "beaten", "completed", "dropped", "wishlist")
 
 SIMPLE_PAGES = {"trophies": "/stats/trophy-case", "records": "/stats/records", "findings": "/stats/findings",
@@ -67,6 +70,7 @@ class Plugin:
         self.reminded = {}
         self.limit_told = None
         self.today_minutes = None
+        self.saving = False
         self.playing = asyncio.Event()
         self.nudge = asyncio.Event()
         self.written = 0
@@ -126,16 +130,28 @@ class Plugin:
         self.online, self.refused = True, False
         return out
 
+    def check_power(self):
+        """Battery saver works while the switch is on and the Deck is on its battery. Looked at only when something else happens anyway."""
+        saving = bool(self.features["battery"]) and power.on_battery()
+        if saving != self.saving:
+            self.saving = saving
+            self.keep(decky.emit("power"))
+            if not saving:
+                self.nudge.set()  # (back on the charger: what was put off happens now)
+        return saving
+
     async def looking(self):
         while True:
             if not self.tracker.games:
                 self.playing.clear()
                 await self.playing.wait()
-            await asyncio.sleep(LOOK_SECONDS)
+            # (a paused game is looked at often even then: it must be able to close)
+            await asyncio.sleep(SAVING["look"] if self.saving and not self.frozen else LOOK_SECONDS)
             try:
+                self.check_power()
                 ended = self.tracker.tick()
                 self.finish(ended)
-                if ended or time.monotonic() - self.written >= KEEP_SECONDS:
+                if ended or time.monotonic() - self.written >= (SAVING["keep"] if self.saving else KEEP_SECONDS):
                     self.write_down()
                 for appid in list(self.frozen):
                     if await self.away_from_loop(process.asked_to_close, appid):
@@ -158,10 +174,13 @@ class Plugin:
             self.nudge.clear()
             away = False
             try:
+                self.check_power()
                 if self.client.ready:
                     await self.deliver()
                     # (never while you play: the whole list can wait, the game can't)
-                    if self.library.age > LIBRARY_SECONDS and not self.tracker.games:
+                    if self.library.age > (SAVING["library"] if self.saving else LIBRARY_SECONDS) and not self.tracker.games:
+                        if self.plays.watched(self.tracker.clock.wall()) and await self.ask(self.plays.take_back, self.client, self.tracker.clock.wall()):
+                            self.pages.clear()
                         await self.read_library()
                     if self.features["limit"] and self.tracker.games:
                         self.today_minutes = (await self.ask(self.pages.get, "/glance", 600))["today"]["minutes"]
@@ -174,7 +193,7 @@ class Plugin:
                 decky.logger.warning("The server said no: %s", err)
             except Exception:
                 decky.logger.exception("Sending failed")
-            wait = min(SLOWEST_SECONDS, wait * 2) if away else SEND_SECONDS
+            wait = min(SLOWEST_SECONDS, wait * 2) if away else SAVING["send"] if self.saving else SEND_SECONDS
             try:
                 await asyncio.wait_for(self.nudge.wait(), wait)
             except asyncio.TimeoutError:
@@ -279,10 +298,16 @@ class Plugin:
 
     async def _sync_steam(self):
         # Steam counts a game's time when it closes, and takes a moment over it
-        await asyncio.sleep(45)
+        await asyncio.sleep(STEAM_SECONDS)
         try:
             for a in await self.ask(self.client.get, "/accounts"):
-                if a["platform"] == "steam" and a["enabled"]:
+                if a["platform"] != "steam" or not a["enabled"]:
+                    continue
+                if (a.get("presence") or {}).get("enabled"):
+                    # with live presence the server sees the game end and reads Steam by itself, five minutes later.
+                    # Asking sooner could read a total that is still catching up, and cut the session in two
+                    await asyncio.sleep(LIVE_SECONDS)
+                else:
                     await self.ask(self.client.call, "POST", f"/accounts/{a['id']}/sync?wait=true", {}, 180)
             self.pages.clear()
             if not self.tracker.games:
@@ -292,13 +317,14 @@ class Plugin:
 
     # ---------- state ----------
     async def state(self):
+        self.check_power()
         server = self.settings.data.get("server") or {}
         rows = [{**p, "title": p.get("title") or p["name"]} for p in self.plays.rows]
         return {
             "version": decky.DECKY_PLUGIN_VERSION,
             "server": server.get("url") and {"url": server["url"], "version": server.get("version"), "writes": server.get("writes", True)},
             "online": self.online, "refused": self.refused,
-            "features": self.features,
+            "features": self.features, "saving": self.saving,
             "plays": list(reversed(rows)),
             "never": [{"appid": int(a), "name": r.get("name") or (r.get("game") or {}).get("title") or a} for a, r in self.rules.data.items() if r.get("log") is False],
             "running": [{"appid": g["appid"], "name": g["name"], "steam": g["steam"], "paused": int(k) in self.frozen, "seconds": self.tracker.played(k) // 1000} for k, g in self.tracker.games.items()],
@@ -308,19 +334,19 @@ class Plugin:
     async def set_feature(self, key, value):
         value = features.clean(key, value)
         if key == "log_steam" and value and self.client.ready:
-            linked = [a for a in await self.ask(self.client.get, "/accounts") if a["platform"] == "steam" and a["enabled"]]
-            if linked:
+            if await self.ask(self.plays.steam_counts, self.client):
                 raise ValueError("Vestigo already counts your Steam games through your Steam account. Logging them here too would count them twice.")
         self.features[key] = value
         self.settings.data["features"] = {**self.settings.data.get("features", {}), key: value}
         self.settings.save()
+        self.check_power()
         return self.features
 
     @answered
     async def set_all(self, on):
         """Every switch at once. What could count play twice stays as it is."""
         for key in features.SWITCHES:
-            if key != "light" and (key != "log_steam" or not on):
+            if key not in ("light", "battery") and (key != "log_steam" or not on):
                 self.features[key] = bool(on)
         self.settings.data["features"] = dict(self.features)
         self.settings.save()
@@ -331,6 +357,7 @@ class Plugin:
         self.features = features.defaults()
         self.settings.data["features"] = {}
         self.settings.save()
+        self.check_power()
         return self.features
 
     # ---------- the server ----------

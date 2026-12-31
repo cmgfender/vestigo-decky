@@ -23,6 +23,7 @@ Each of these has its own switch, and works the moment you flip it.
 - While you play, the running game is written down once a minute, and your library is never read.
 - What was read before is drawn at once and brought up to date behind it.
 - **Potato mode**, at the top of All switches, leaves out the big pictures, achievement pictures, the colours taken from pictures, and all motion.
+- **Battery saver**, below it, does the same and more, only while the device runs on its battery: no ProtonDB or player counts, a look at the running game every 30 seconds instead of 10, a save every 5 minutes instead of every minute, and your library read every 3 hours instead of every half hour. It stops by itself on the charger. If the device dies in the middle of a game, up to the last 5 minutes of a non-Steam play may be missing.
 
 ## Install
 
@@ -40,7 +41,8 @@ With a password on the server, type it once: the plugin makes itself a key and d
 
 ## Good to know
 
-- Leave "Log Steam games from here" off when Vestigo has your Steam account. The plugin won't turn it on while an account is linked, but if you link one later, turn it off yourself, or those hours count twice.
+- With your Steam account in Vestigo, the plugin never logs a Steam game, whatever the switch says and also when you link the account later: Steam's own numbers count. With live presence on it doesn't ask for a sync either, because your server does that by itself after a game.
+- A non-Steam game that something else already told Vestigo about at the same time (a timer, a linked console account) is not logged again. If a console account tells of it later, within two days, the plugin takes its own entry back. It never changes or removes anything it did not add.
 - Pausing freezes the whole game. Online games will disconnect.
 - Uninstalling takes the device's key back from the server when it can be reached.
 
@@ -52,6 +54,6 @@ With a password on the server, type it once: the plugin makes itself a key and d
 - `python3 tests/test_background.py`: what it does while nobody looks, and when the server goes away.
 - `VESTIGO_SERVER=/path/to/playtracker python3 tests/test_server.py`: against a real server.
 - `VESTIGO_URL=http://… node tests/preview/check.mjs`: every screen and switch in a stand-in Steam. It changes that server, so use a throwaway one.
-- `node tests/preview/rough.mjs`: a slow server, one that goes away, Potato mode, a big library.
+- `node tests/preview/rough.mjs`: a slow server, one that goes away, Potato mode, Battery saver, a big library.
 - `node tests/preview/sweep.mjs`: opens many games in a row and says which ones trip.
 - `python3 tests/bench.py` and `node tests/preview/bench.mjs`: what it costs. Add `SLOW=10`, `LIGHT=1` (Potato mode) or `OFF=1` to the second.

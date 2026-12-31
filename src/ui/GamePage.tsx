@@ -3,7 +3,7 @@ import { DialogButton, Focusable, ModalRoot, Navigation, showModal, SliderField,
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
 import { FaTrophy } from 'react-icons/fa';
 import { api, type Found, type Known, type Status, type Unlock } from '../lib/api';
-import { getState, usePage, useVestigo } from '../lib/store';
+import { getState, usePage, useVestigo, useLight, useSaving } from '../lib/store';
 import { hero } from '../lib/art';
 import { coverApp, type Tile } from '../lib/steam';
 import { useTint } from '../lib/tint';
@@ -44,17 +44,19 @@ function Page({ tile }: { tile: Tile }) {
   const game = useGame(tile);
   const [choosing, setChoosing] = useState(false);
   const f = state?.features;
-  const about = useAbout(tile, !!f?.page_proton, !!f?.page_players);
+  const saving = useSaving();
+  const about = useAbout(tile, !!f?.page_proton && !saving, !!f?.page_players && !saving);
   const writes = !!state?.server?.writes;
   const g = game?.matched ? game : null;
   const art = tile.steam ? tile.appid : coverApp(g?.cover_url);
-  const tint = useTint(art, !!f?.page_tint && !f?.light);
+  const light = useLight();
+  const tint = useTint(art, !!f?.page_tint && !light);
   const tier = about?.proton && (TIERS[about.proton.tier] ?? { label: about.proton.tier, color: '#fff' });
   const genres = (g?.genres ?? []).map((x) => (typeof x === 'string' ? x : x.name)).join(', ');
 
   return <div style={{ marginTop: 40, height: 'calc(100% - 80px)', overflowY: 'auto', scrollbarWidth: 'none', background: `linear-gradient(180deg, ${tint.mid} 0, ${tint.deep} 420px, #0c1018 1100px)`, color: '#fff' }}>
-    <div style={{ position: 'relative', height: art && !f?.light ? 250 : 116, overflow: 'hidden' }}>
-      {art && !f?.light && <img src={hero(art)} alt="" decoding="async" onError={(e) => { e.currentTarget.style.display = 'none'; }} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: '50% 30%', maskImage: 'linear-gradient(#000 45%, transparent)', WebkitMaskImage: 'linear-gradient(#000 45%, transparent)' }} />}
+    <div style={{ position: 'relative', height: art && !light ? 250 : 116, overflow: 'hidden' }}>
+      {art && !light && <img src={hero(art)} alt="" decoding="async" onError={(e) => { e.currentTarget.style.display = 'none'; }} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: '50% 30%', maskImage: 'linear-gradient(#000 45%, transparent)', WebkitMaskImage: 'linear-gradient(#000 45%, transparent)' }} />}
       <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, transparent 25%, rgba(8,11,18,.4) 70%, transparent)' }} />
       <div style={{ position: 'absolute', left: 32, right: 32, bottom: 12 }}>
         <div style={{ fontSize: 34, fontWeight: 800, lineHeight: 1.15, textShadow: '0 2px 12px rgba(0,0,0,.7)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{g ? g.title : tile.name}</div>
@@ -77,7 +79,7 @@ function Page({ tile }: { tile: Tile }) {
           <DialogButton style={button} onClick={() => setChoosing(true)}>Choose the game</DialogButton></Row></>}
         {g?.stale && <Muted style={{ margin: '10px 0' }}>Vestigo can't be reached right now. This is what it said last.</Muted>}
         {g && writes && !g.stale && <Mine game={g} />}
-        {g && <Details g={g} light={!!f?.light} />}
+        {g && <Details g={g} light={light} />}
         {g && <div style={{ marginTop: 16 }}><Row>
           {writes && !g.stale && <DialogButton style={button} onClick={async () => { const r = await api.timer('start', { game_id: g.id }); say(r.ok ? `The timer runs for ${g.title}.` : r.error); }}>Start a timer</DialogButton>}
           {tile.appid > 0 && <DialogButton style={button} onClick={() => setChoosing(true)}>This is another game</DialogButton>}

@@ -1,6 +1,6 @@
 import { DialogButton, Field, Focusable, Navigation, SidebarNavigation } from '@decky/ui';
 import { type ReactNode, useState } from 'react';
-import { FaBars, FaChartBar, FaClock, FaGamepad, FaHistory, FaImages, FaLightbulb, FaPlayCircle, FaServer, FaSlidersH } from 'react-icons/fa';
+import { FaBars, FaBook, FaCalendarAlt, FaChartBar, FaLayerGroup, FaSearch, FaTrophy, FaClock, FaGamepad, FaHistory, FaImages, FaLightbulb, FaPlayCircle, FaServer, FaSlidersH } from 'react-icons/fa';
 import { api, type Session, type Stats } from '../lib/api';
 import { useLibrary, useRead, useVestigo } from '../lib/store';
 import { time, when } from '../lib/words';
@@ -8,13 +8,9 @@ import { Muted, Safe } from './bits';
 import { Bars, Heatmap } from './charts';
 import { Server } from './Connect';
 import { PlayRow, useNext, Waiting } from './plays';
+import { InsightsPage, LibraryPage, SeriesPage, Tabs, TrophiesPage, YearPage } from './pages';
 import { TimerBox } from './QuickMenu';
 import { Everything, Switches } from './switches';
-
-const Tabs = <T extends string | number>({ options, value, set }: { options: [T, string][]; value: T; set: (v: T) => void }) => (
-  <Focusable flow-children="row" style={{ display: 'flex', gap: 8, marginBottom: 14 }}>{options.map(([v, label]) => (
-    <DialogButton key={v} aria-pressed={v === value} onClick={() => set(v)} style={{ width: 'auto', minWidth: 0, flex: 'none', padding: '8px 16px', fontSize: 14, ...(v === value ? { background: '#5b46d6', color: '#fff', fontWeight: 700 } : {}) }}>{label}</DialogButton>))}</Focusable>
-);
 
 function NeedServer({ children }: { children: ReactNode }) {
   const state = useVestigo();
@@ -72,13 +68,18 @@ export function FullPage() {
   const page = (route: string, title: string, icon: ReactNode, content: ReactNode) => ({ route: `/vestigo/${route}`, title, icon, content: <Safe name={title}>{content}</Safe> });
   return <SidebarNavigation title="Vestigo" showTitle pages={[
     page('stats', 'Stats', <FaChartBar />, <NeedServer><StatsPage /></NeedServer>),
+    page('year', 'Year in review', <FaCalendarAlt />, <NeedServer><YearPage /></NeedServer>),
+    page('trophies', 'Trophies', <FaTrophy />, <NeedServer><TrophiesPage /></NeedServer>),
+    page('insights', 'Insights', <FaSearch />, <NeedServer><InsightsPage /></NeedServer>),
+    page('library', 'Your games', <FaBook />, <NeedServer><LibraryPage /></NeedServer>),
+    page('series', 'Series', <FaLayerGroup />, <NeedServer><SeriesPage /></NeedServer>),
     page('next', 'Play next', <FaLightbulb />, <NeedServer><NextPage /></NeedServer>),
     page('plays', waits ? `Plays (${waits})` : 'Plays', <FaHistory />, <NeedServer><PlaysPage /></NeedServer>),
     page('timer', 'Timer', <FaClock />, <NeedServer><TimerBox seen={0} /></NeedServer>),
     'separator',
     page('switches', 'All switches', <FaSlidersH />, <Everything />),
     page('pages', 'Game pages', <FaGamepad />, <Switches group="page" />),
-    page('covers', 'Library', <FaImages />, <Switches group="library" />),
+    page('covers', 'Home and library', <FaImages />, <Switches group="library" />),
     page('playing', 'While you play', <FaPlayCircle />, <Switches group="play" />),
     page('quick', 'Quick menu', <FaBars />, <Switches group="quick" />),
     'separator',

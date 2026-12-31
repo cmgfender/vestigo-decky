@@ -55,7 +55,15 @@ try {
   await go('/vestigo/pages'); await p.locator('select').selectOption('slim'); await go('/library/app/1245620'); await see('on 2 platforms'); ok('the slim card', (await p.locator(card).boundingBox()).height < 70);
   await go('/vestigo/pages'); await p.getByRole('switch', { name: 'Vestigo card' }).click(); await go('/library/app/1245620'); await p.waitForTimeout(500); ok('the whole card off', !(await p.locator(card).count()));
 
+  // Home
+  await go('/library/home'); await see('Carry on'); const home = p.locator('.vestigo-home'); ok('one row on Home, between the recent games and the tabs', (await home.count()) === 1 && await p.evaluate(() => { const h = document.querySelector('.vestigo-home'); return h.previousElementSibling.className === 'recents' && h.nextElementSibling.className === 'tabs'; }));
+  await p.evaluate(() => window.redraw()); await p.waitForTimeout(200); ok('still one when Home draws again', (await home.count()) === 1); ok('nothing odd on it', !/undefined|NaN|\[object|null/.test(await home.innerText()));
+  await home.getByText('Carry on').click(); await see('Last plays'); ok('Carry on opens the game', true);
+  await go('/vestigo/covers'); await p.getByRole('switch', { name: 'Vestigo on Home' }).click(); await go('/library/home'); await p.waitForTimeout(400); ok('Home row off', !(await home.count()));
+
   // covers
+  await go('/'); await p.locator('.vestigo-hours').first().waitFor(); ok('hours on covers', (await p.locator('.vestigo-hours').count()) > 5);
+  await go('/vestigo/covers'); await p.getByRole('switch', { name: 'Hours on covers' }).click(); await go('/'); await p.waitForTimeout(400); ok('hours off', !(await p.locator('.vestigo-hours').count()));
   await go('/'); await p.locator('.box [role=img]').first().waitFor(); const badges = await p.locator('.box [role=img]').count(); ok(`badges on covers (${badges})`, badges > 3);
   await go('/vestigo/covers'); await p.getByRole('switch', { name: 'Backlog too' }).click(); await go('/'); await p.waitForTimeout(400); ok('Backlog too', (await p.locator('.box [role=img]').count()) > badges);
   await go('/vestigo/covers'); await p.getByRole('switch', { name: 'Status on covers' }).click(); ok('a switch under another one is off with it', await p.getByRole('switch', { name: 'Backlog too' }).isDisabled());
@@ -85,7 +93,11 @@ try {
   await go('/vestigo/switches'); await p.getByText('All off').click(); await p.getByRole('button', { name: 'Yes' }).click(); await p.waitForTimeout(400); ok('all off', !(await p.locator('[role=switch][aria-checked=true]').count()));
   await go('/x?quick'); await p.waitForTimeout(400); ok('nothing left in the quick menu', !(await p.getByText('Play next').count()));
   await go('/vestigo/switches'); await p.getByText('Defaults').click(); await p.getByRole('button', { name: 'Yes' }).click(); await p.waitForTimeout(400); ok('defaults', (await p.locator('[role=switch][aria-checked=true]').count()) > 15);
-  for (const r of ['stats', 'next', 'plays', 'timer', 'server']) { await go(`/vestigo/${r}`); await p.waitForTimeout(700); ok(`page ${r}`, !/undefined|NaN|\[object/.test(await p.locator('main').innerText())); }
+  for (const r of ['stats', 'year', 'trophies', 'insights', 'library', 'series', 'next', 'plays', 'timer', 'server']) { await go(`/vestigo/${r}`); await p.waitForTimeout(700); ok(`page ${r}`, !/undefined|NaN|\[object/.test(await p.locator('main').innerText())); }
+
+  await go('/vestigo/library'); await see('Halo Infinite'); await p.locator('main').getByText('Halo Infinite').last().click(); await see('Last plays'); ok('a game this Steam does not have opens too', await p.locator('#stage').getByText('Halo Infinite').count() > 0 && !(await p.getByText('This is another game').count()));
+  await go('/x?quick'); await see('Did you know'); await p.getByRole('button', { name: 'Mark completed' }).click(); await p.waitForTimeout(700); ok('a suggested status is set with one press', (await (await fetch(`${url}/api/v1/games/15`)).json()).status === 'completed');
+  await p.evaluate(() => window.run(3000000002)); await p.waitForTimeout(900); await call('_shift', 3000000002, (600 - 35 + 1) * 60_000); await p.evaluate(() => window.run()); await see('10 hours in Chrono Trigger'); ok('a round number of hours is celebrated', true);
 
   // goes without a trace
   await p.evaluate(() => window.plugin.onDismount()); ok('unloading takes its pages back', await p.evaluate(() => !window.routes.size && !window.patches.size));

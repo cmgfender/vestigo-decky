@@ -2,15 +2,16 @@ import { useQuickAccessVisible } from '@decky/api';
 import { ButtonItem, DialogButton, Focusable, Navigation, PanelSection, PanelSectionRow } from '@decky/ui';
 import { useEffect, useState } from 'react';
 import { FaChartBar, FaPause, FaPlay, FaSlidersH } from 'react-icons/fa';
-import { api, type Glance, type Running, type Session, type Timer } from '../lib/api';
+import { api, type Glance, type Running, type Said as Parts, type Session, type Tidy, type Timer } from '../lib/api';
 import { refresh, useLibrary, useRead, useVestigo } from '../lib/store';
-import { clock, plural, time, when } from '../lib/words';
+import { clock, plural, STATUS, time, when } from '../lib/words';
 import { Bars } from './charts';
 import { Bar, Muted } from './bits';
 import { useGame } from './GameCard';
 import { standing } from './GameTiles';
 import { StoryTrack } from './parts';
 import { openGame } from './open';
+import { Said, standsAlone } from './Said';
 import { PlayRow, useNext, Waiting } from './plays';
 
 export const go = (path: string) => { Navigation.CloseSideMenus(); Navigation.Navigate(path); };
@@ -101,6 +102,29 @@ function Recent({ seen }: { seen: number }) {
   return <>{data.items.slice(0, 4).map((s) => <PanelSectionRow key={s.id}><div style={{ padding: '4px 0' }}><PlayRow title={s.title} cover={s.cover_url} note={when(s.started_at ?? s.window_start)} side={time(s.minutes)} /></div></PanelSectionRow>)}</>;
 }
 
+function Fact({ seen }: { seen: number }) {
+  const { data } = useRead<{ findings: { id: string; title: string; parts: Parts }[] }>(() => api.read('findings'), [seen]);
+  const [turn] = useState(() => Math.floor(Math.random() * 1000));
+  const list = data?.findings.filter(standsAlone) ?? [];
+  const f = list.length ? list[(turn + seen) % list.length] : null;
+  return f && <PanelSection title="Did you know"><PanelSectionRow><div style={{ padding: '10px 12px', borderRadius: 8, background: 'linear-gradient(120deg, rgba(118,86,255,.3), rgba(15,163,199,.16))' }}>
+    <b style={{ fontSize: 14 }}>{f.title}</b><div style={{ fontSize: 13, lineHeight: '18px', color: '#c9d0dd', marginTop: 3 }}><Said parts={f.parts} /></div></div></PanelSectionRow></PanelSection>;
+}
+
+function TidyUp({ seen }: { seen: number }) {
+  const { data } = useRead<{ items: Tidy[] }>(() => api.read('tidy'), [seen]);
+  const [done, setDone] = useState<number[]>([]);
+  const [error, setError] = useState('');
+  const t = data?.items.find((i) => !done.includes(i.game_id));
+  if (!t) return null;
+  const yes = async () => { const r = await api.change(t.game_id, { status: t.status }); setError(r.ok ? '' : r.error); if (r.ok) setDone([...done, t.game_id]); };
+  return <PanelSection title="Is this right?"><PanelSectionRow>
+    <PlayRow title={t.title} cover={t.cover_url} note={t.why} />
+    <Focusable flow-children="row" style={{ display: 'flex', gap: 8, marginTop: 8 }}><DialogButton style={{ ...row, flex: 2, fontSize: 14 }} onClick={yes}>{`Mark ${STATUS[t.status].label.replace(' (100%)', '').toLowerCase()}`}</DialogButton>
+      <DialogButton style={{ ...row, flex: 1, fontSize: 14 }} onClick={() => setDone([...done, t.game_id])}>Not now</DialogButton></Focusable>
+    {error && <Muted style={{ color: '#ffb4ad', marginTop: 6 }}>{error}</Muted>}</PanelSectionRow></PanelSection>;
+}
+
 export function QuickMenu() {
   const state = useVestigo();
   const visible = useQuickAccessVisible();
@@ -120,6 +144,8 @@ export function QuickMenu() {
     {state.server && !state.refused && <>
       {f.quick_today && <PanelSection title="This week"><Today seen={seen} /></PanelSection>}
       {f.quick_next && <PanelSection title="Play next"><Next /></PanelSection>}
+      {f.quick_fact && <Fact seen={seen} />}
+      {f.quick_tidy && state.server.writes && <TidyUp seen={seen} />}
       {f.quick_timer && <PanelSection title="Timer"><PanelSectionRow><TimerBox seen={seen} /></PanelSectionRow></PanelSection>}
       {f.quick_recent && <PanelSection title="Last plays"><Recent seen={seen} /></PanelSection>}
     </>}

@@ -11,9 +11,14 @@ SWITCHES = {
     "page_reviews": True,    # what Steam's players say of it, as Vestigo has it
     "page_proton": True,     # ProtonDB rating
     "page_players": True,    # how many people play it now
+    "page_tip": True,        # one line of what is close: a round number of hours, an easy achievement
+    "page_tint": True,       # the card takes its colour from the game's picture
+    # Steam's Home screen
+    "home": True,            # a Vestigo row under your recent games
     # library
     "badges": True,          # your status on every cover
     "badge_backlog": False,  # ... Backlog too
+    "badge_hours": True,     # your hours on each cover, all platforms
     "menu": True,            # "Vestigo" in a game's menu
     # while you play
     "log_other": True,       # log games that are not from Steam
@@ -21,6 +26,7 @@ SWITCHES = {
     "log_steam": False,      # log Steam games too (only without a Steam account in Vestigo)
     "sync_after": True,      # have Vestigo read Steam right after a Steam game
     "summary": True,         # a note when you stop: how long, and your total
+    "celebrate": True,       # a note when you pass 10, 50, 100 ... hours in a game
     "breaks": False,
     "limit": False,
     # quick menu
@@ -30,6 +36,8 @@ SWITCHES = {
     "quick_timer": True,
     "quick_recent": True,
     "quick_pause": True,
+    "quick_fact": True,      # something Vestigo noticed about how you play
+    "quick_tidy": True,      # "Mark Halo Infinite as completed?"
 }
 
 NUMBERS = {

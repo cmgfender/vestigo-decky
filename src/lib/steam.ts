@@ -66,3 +66,11 @@ export function watchGames(on: { first: (now: Tile[]) => void; started: (t: Tile
   } catch { /* the slow look does it */ }
   return () => { clearInterval(every); soon.forEach(clearTimeout); try { notice?.unregister?.(); } catch { /* gone already */ } };
 }
+
+/** The Steam number in a cover's address. */
+export const coverApp = (url: string | null | undefined) => Number(/\/apps\/(\d+)\//.exec(url ?? '')?.[1]) || null;
+/** A game from Vestigo's own lists: this Steam's tile when it has it, else minus its number in Vestigo. */
+export function tileFor(g: { id: number; title: string; cover: string | null }): Tile {
+  const app = coverApp(g.cover);
+  return app && overviewOf(app) ? { appid: app, name: g.title, steam: true } : { appid: -g.id, name: g.title, steam: false };
+}

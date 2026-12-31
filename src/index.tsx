@@ -4,8 +4,10 @@ import { api } from './lib/api';
 import { getState, startStore } from './lib/store';
 import { watchGames, type Tile } from './lib/steam';
 import { time } from './lib/words';
+import { markPassed } from './lib/tips';
 import { patchCovers } from './patches/covers';
 import { patchGamePage } from './patches/gamePage';
+import { patchHome } from './patches/home';
 import { patchMenu } from './patches/menu';
 import { Mark, Safe } from './ui/bits';
 import { FullPage } from './ui/FullPage';
@@ -16,8 +18,11 @@ import { QuickMenu } from './ui/QuickMenu';
 async function ended(tile: Tile) {
   const e = await api.stopped(tile.appid);
   if (!e || e.minutes < 1) return;
+  const mark = e.before !== null && getState()?.features.celebrate ? markPassed(e.before, e.before + e.minutes) : null;
   if (e.ask) {
     toaster.toast({ title: `Log ${e.name}?`, body: `You played ${time(e.minutes)}. Press to answer.`, duration: 10_000, onClick: () => askToLog(tile.appid, e.name, e.minutes) });
+  } else if (mark) {
+    toaster.toast({ title: `${mark} hours in ${e.name}`, body: `You passed it just now, with ${time(e.minutes)} this time.`, duration: 8000, onClick: () => openGame(tile) });
   } else if (getState()?.features.summary) {
     const total = e.before !== null ? `, ${time(e.before + e.minutes)} in all` : '';
     toaster.toast({ title: e.name, body: `${time(e.minutes)} played${total}`, onClick: () => openGame(tile) });
@@ -39,6 +44,7 @@ export default definePlugin(() => {
       stopped: (t) => quiet(ended(t)),
     })),
     start('game page', patchGamePage),
+    start('home', patchHome),
     start('covers', patchCovers),
     start('menu', patchMenu),
     start('page', () => { routerHook.addRoute('/vestigo', () => <Safe name="page"><FullPage /></Safe>); return () => routerHook.removeRoute('/vestigo'); }),

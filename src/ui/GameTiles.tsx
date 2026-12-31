@@ -1,7 +1,10 @@
 import { Focusable } from '@decky/ui';
-import { type CSSProperties, type ReactNode, useState } from 'react';
-import type { About, Features, Known } from '../lib/api';
-import type { Tile } from '../lib/steam';
+import { type CSSProperties, type ReactNode, useEffect, useState } from 'react';
+import { FaBolt } from 'react-icons/fa';
+import { api, type About, type Features, type Known, type Unlock } from '../lib/api';
+import { coverApp, type Tile } from '../lib/steam';
+import { useTint } from '../lib/tint';
+import { tips } from '../lib/tips';
 import { nth, soon, time, when } from '../lib/words';
 import { Mark, StatusPill } from './bits';
 import { openGame } from './open';
@@ -11,7 +14,7 @@ import { TIERS } from './tiers';
 const big: CSSProperties = { fontSize: 25, fontWeight: 700, lineHeight: '30px', whiteSpace: 'nowrap', color: '#fff' };
 
 function Box({ title, side, grow = 1, children }: { title: string; side?: ReactNode; grow?: number; children: ReactNode }) {
-  return <div style={{ flex: `${grow} 1 0`, minWidth: 0, height: 122, boxSizing: 'border-box', padding: '11px 14px', borderRadius: 8, background: 'rgba(255,255,255,.055)', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,.05)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+  return <div style={{ flex: `${grow} 1 0`, minWidth: 0, height: 122, boxSizing: 'border-box', padding: '11px 14px', borderRadius: 8, background: 'rgba(8,11,18,.42)', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,.05)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginBottom: 3 }}><span style={cap}>{title}</span>{side && <span style={{ ...small, lineHeight: '14px', whiteSpace: 'nowrap' }}>{side}</span>}</div>
     {children}
   </div>;
@@ -37,6 +40,15 @@ function Months({ rows }: { rows: { key: string; minutes: number }[] }) {
 
 export function GameTiles({ tile, game: g, about, f }: { tile: Tile; game: Known; about: About | null; f: Features }) {
   const [focused, setFocused] = useState(false);
+  const tint = useTint(tile.steam ? tile.appid : coverApp(g.cover_url), f.page_tint);
+  const [easiest, setEasiest] = useState<Unlock>();
+  const open = f.page_tip && f.page_achievements && !g.stale && !!g.achievements && g.achievements.unlocked < g.achievements.total;
+  useEffect(() => {
+    let live = true;
+    if (open) api.unlocks(g.id).then((r) => { if (live && r.ok) setEasiest(r.data.easiest[0]); }).catch(() => {});
+    return () => { live = false; };
+  }, [g.id, g.achievements?.unlocked, open]);
+  const lines = f.page_tip ? tips(g, open ? easiest : undefined) : [];
   const boxes: ReactNode[] = [];
   const rank = g.story?.standing;
   if (f.page_time) boxes.push(<Box key="time" title="Your time" side={rank && g.minutes > 0 && rank.rank <= 10 ? (rank.rank === 1 ? 'most played' : `${nth(rank.rank)} most played`) : undefined} grow={1.15}>
@@ -67,13 +79,17 @@ export function GameTiles({ tile, game: g, about, f }: { tile: Tile; game: Known
   if (mine || facts.length) boxes.push(<Box key="facts" title={mine ? 'Your status' : 'Players'} grow={1.1}>
     {mine && <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '2px 0 4px' }}>{g.status !== 'unset' && <StatusPill status={g.status} />}{g.rating !== null && <Stars rating={g.rating} size={14} />}</div>}
     <End>{facts}</End></Box>);
-  if (!boxes.length) return null;
+  if (!boxes.length && !lines.length) return null;
 
   return <Focusable onActivate={() => openGame(tile)} onOKActionDescription="Open Vestigo" noFocusRing
     onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} onMouseEnter={() => setFocused(true)} onMouseLeave={() => setFocused(false)}
-    style={{ position: 'relative', zIndex: 2, boxSizing: 'border-box', padding: '10px 24px 12px', cursor: 'pointer', color: '#fff', display: 'flex', alignItems: 'center', gap: 10,
-      background: focused ? 'linear-gradient(100deg, #46339f, #1c4c6b)' : 'linear-gradient(100deg, #2b2354, #151d2b 55%)', boxShadow: focused ? 'inset 0 0 0 2px #fff' : 'inset 0 1px 0 rgba(255,255,255,.08)', transition: 'background .15s' }}>
-    <div style={{ width: 30, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}><Mark size={26} />{g.stale && <span style={{ fontSize: 10, color: '#fbbf24' }}>Offline</span>}</div>
-    {boxes}
+    style={{ position: 'relative', zIndex: 2, boxSizing: 'border-box', padding: '12px 24px', cursor: 'pointer', color: '#fff', overflow: 'hidden',
+      background: `radial-gradient(120% 220% at 0% 0%, ${tint.mid}, transparent 60%), linear-gradient(100deg, ${tint.deep}, #10151f 80%)`, boxShadow: focused ? 'inset 0 0 0 3px #fff' : `inset 0 2px 0 ${tint.glow}` }}>
+    <div style={{ display: 'flex', gap: 10 }}>{boxes}</div>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 22, marginTop: lines.length ? 9 : 0, height: lines.length ? 20 : 0, overflow: 'hidden', whiteSpace: 'nowrap', fontSize: 13 }}>
+      {!!lines.length && <><span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontWeight: 700, color: tint.glow }}><Mark size={16} />Vestigo</span>
+        {lines.map((t) => <span key={t.id} style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}><FaBolt size={10} style={{ color: tint.glow, marginRight: 6 }} /><span style={{ color: '#b9c1d0' }}>{t.name}</span> <b>{t.text}</b></span>)}</>}
+      {g.stale && <span style={{ marginLeft: 'auto', color: '#fbbf24' }}>Offline, as last seen</span>}
+    </div>
   </Focusable>;
 }

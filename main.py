@@ -19,6 +19,9 @@ SEND_SECONDS = 60
 LIBRARY_SECONDS = 30 * 60
 STATUSES = ("unset", "backlog", "playing", "paused", "beaten", "completed", "dropped", "wishlist")
 
+SIMPLE_PAGES = {"trophies": "/stats/trophy-case", "milestones": "/stats/milestones", "records": "/stats/records", "findings": "/stats/findings",
+                "series": "/franchises", "tidy": "/statuses/suggestions", "lifetime": "/stats/lifetime"}
+
 
 def answered(fn):
     """The screen always gets { ok, ... }: a server that is away is a state to show, not an error to catch."""
@@ -321,12 +324,12 @@ class Plugin:
 
     # ---------- games ----------
     async def statuses(self, tiles):
-        """{ app id: status } for the covers on screen: from what is kept here, never the network."""
+        """{ app id: [status, minutes] } for the covers on screen: from what is kept here, never the network."""
         out = {}
         for appid, name, steam in tiles:
             g = self.library.match(appid, name, steam)
             if g:
-                out[str(appid)] = g["status"]
+                out[str(appid)] = [g["status"], g["minutes"]]
         return out
 
     @answered
@@ -335,7 +338,8 @@ class Plugin:
             return {"matched": False, "connected": False}
         if not self.library.by_id and self.library.age > 60:
             await self.ask(self.library.refresh)
-        g = self.library.match(appid, name, steam)
+        # (a game opened from Vestigo's own lists comes as minus its number there: it may not be on this Steam at all)
+        g = self.library.by_id.get(-int(appid)) if int(appid) < 0 else self.library.match(appid, name, steam)
         if not g:
             return {"matched": False, "connected": True}
         try:
@@ -356,7 +360,7 @@ class Plugin:
                 "cover_url": full.get("cover_url"), "recent_minutes": full.get("recent_minutes") or 0,
                 "history": [{"key": m["key"], "minutes": m["minutes"]} for m in full.get("series") or []], "weekday": full.get("weekday"), "summary": full.get("summary"),
                 "story": {k: (full.get("story") or {}).get(k) for k in ("standing", "span", "chapters")}, "reviews": full.get("steam_reviews"),
-                "genres": (meta.get("genres") or [])[:3], "released": meta.get("release_date"),
+                "series": full.get("franchise"), "genres": (meta.get("genres") or [])[:3], "released": meta.get("release_date"),
                 "copies": [{"platform": e.get("platform_label") or e.get("played_on") or e["platform"], "minutes": e["playtime_min"]} for e in full.get("entries", []) if not e.get("excluded")],
                 "sessions": [{"minutes": s["minutes"], "at": s["started_at"] or s["window_start"], "platform": s["platform"]} for s in full.get("sessions", [])]}
 
@@ -374,9 +378,10 @@ class Plugin:
         """The last achievements of a game, and the rarest one: for its own page only, the list can be long."""
         items = (await self.ask(self.pages.get, f"/games/{int(game_id)}/achievements", 120, 20)).get("items") or []
         done = [i for i in items if i.get("unlocked")]
+        open_ = sorted((i for i in items if not i.get("unlocked") and i.get("rarity") and not i.get("hidden")), key=lambda i: -i["rarity"])
         row = lambda i: {"name": i["name"], "about": i.get("description"), "icon": i.get("icon_url"), "at": i.get("unlocked_at"), "rarity": i.get("rarity")}
         rare = min((i for i in done if i.get("rarity")), key=lambda i: i["rarity"], default=None)
-        return {"last": [row(i) for i in sorted(done, key=lambda i: i.get("unlocked_at") or 0, reverse=True)[:5]], "rarest": rare and row(rare)}
+        return {"last": [row(i) for i in sorted(done, key=lambda i: i.get("unlocked_at") or 0, reverse=True)[:5]], "easiest": [row(i) for i in open_[:5]], "rarest": rare and row(rare)}
 
     @answered
     async def change_game(self, game_id, change):
@@ -424,6 +429,12 @@ class Plugin:
             return await self.ask(self.pages.get, f"/stats?range={arg}&group={'month' if arg == 'year' else 'day'}", 120, 20)
         if what == "heatmap":
             return await self.ask(self.pages.get, "/stats/heatmap", 300, 20)
+        if what == "library":
+            return self.library.kept.data.get("games", [])
+        if what in SIMPLE_PAGES:
+            return await self.ask(self.pages.get, SIMPLE_PAGES[what], 300, 20)
+        if what == "year":
+            return await self.ask(self.pages.get, f"/stats/year/{int(arg)}", 300, 20)
         if what == "next":
             minutes = int(arg) if arg else None
             return await self.ask(self.pages.get, "/suggest?count=6" + (f"&minutes={max(5, min(1440, minutes))}" if minutes else ""), 120, 20)

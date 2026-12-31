@@ -20,10 +20,14 @@ export const SWITCHES: Record<'page' | 'library' | 'play' | 'quick', Switch[]> =
     { key: 'page_reviews', under: 'page', label: 'Steam reviews', about: 'What share of players recommend it, as Vestigo knows it.' },
     { key: 'page_proton', under: 'page', label: 'ProtonDB rating', about: 'How well it runs on Linux. Asks protondb.com about the game.' },
     { key: 'page_players', under: 'page', label: 'Playing now', about: 'How many people are in the game. Asks Steam.' },
+    { key: 'page_tip', under: 'page', label: 'What is close', about: 'One line below: a round number of hours, the easiest achievement left, the series.' },
+    { key: 'page_tint', under: 'page', label: 'Colours of the game', about: 'The card and the game\'s Vestigo page take their colour from its picture.' },
   ],
   library: [
+    { key: 'home', label: 'Vestigo on Home', about: 'A row under your recent games: carry on, play next, your week and what is coming up.' },
     { key: 'badges', label: 'Status on covers', about: 'A small sign on each cover: playing, beaten, 100%, dropped.' },
     { key: 'badge_backlog', under: 'badges', label: 'Backlog too', about: 'Also mark the games you still want to get to.' },
+    { key: 'badge_hours', label: 'Hours on covers', about: 'Your hours on every platform, above or below the status sign.' },
     { key: 'menu', label: 'Vestigo in the game menu', about: 'Press the menu button on any game to set its status or see your time.' },
   ],
   play: [
@@ -32,6 +36,7 @@ export const SWITCHES: Record<'page' | 'library' | 'play' | 'quick', Switch[]> =
     { key: 'log_steam', label: 'Log Steam games from here', about: 'Only if your Steam account is not linked in Vestigo. Otherwise the hours would count twice.' },
     { key: 'sync_after', label: 'Update after a Steam game', about: 'Vestigo reads your Steam account a minute after you stop, so your time is up to date at once.' },
     { key: 'summary', label: 'Summary when you stop', about: 'How long you played, and your total.' },
+    { key: 'celebrate', label: 'Celebrate round hours', about: 'A note when you pass 10, 50, 100 hours and so on in a game.' },
     { key: 'breaks', label: 'Break reminder', about: 'A small note while you play.' },
     { key: 'limit', label: 'Daily limit reminder', about: 'A note when today\'s play passes your limit. It never closes a game.' },
   ],
@@ -41,6 +46,8 @@ export const SWITCHES: Record<'page' | 'library' | 'play' | 'quick', Switch[]> =
     { key: 'quick_today', label: 'Today and this week', about: 'Your minutes per day, on every platform.' },
     { key: 'quick_next', label: 'Play next', about: 'Three games Vestigo would pick, the installed ones first.' },
     { key: 'quick_timer', label: 'Timer', about: 'For play Vestigo can\'t see, such as a board game or an old console.' },
+    { key: 'quick_fact', label: 'Did you know', about: 'Something Vestigo noticed about how you play. Another one each time.' },
+    { key: 'quick_tidy', label: 'Status suggestions', about: 'Such as a game with every achievement that is not marked completed. One press sets it.' },
     { key: 'quick_recent', label: 'Last plays', about: 'What you played lately.' },
   ],
 };
@@ -69,7 +76,7 @@ export function Switches({ group }: { group: keyof typeof SWITCHES }) {
     {SWITCHES[group].filter((s) => s.key !== 'menu').map((s) => <Toggle key={s.key} item={s} />)}
     {group === 'page' && f?.page && <DropdownItem indentLevel={1} label="Card size" description="Full shows charts. Slim is one line and leaves more room for the picture." selectedOption={f.page_size}
       rgOptions={[{ data: 'full', label: 'Full' }, { data: 'slim', label: 'Slim' }]} onChange={(o) => setFeature('page_size', o.data as 'full' | 'slim')} />}
-    {group === 'library' && f?.badges && <DropdownItem indentLevel={1} label="Corner" description="Where the sign sits on a cover." selectedOption={f.badge_corner}
+    {group === 'library' && (f?.badges || f?.badge_hours) && <DropdownItem indentLevel={1} label="Corner" description="Where the status sign sits. The hours go above or below it." selectedOption={f.badge_corner}
       rgOptions={[['top-left', 'Top left'], ['top-right', 'Top right'], ['bottom-left', 'Bottom left'], ['bottom-right', 'Bottom right']].map(([data, label]) => ({ data, label }))}
       onChange={(o) => setFeature('badge_corner', o.data as Corner)} />}
     {group === 'library' && <Toggle item={SWITCHES.library.find((s) => s.key === 'menu')!} />}
@@ -96,7 +103,7 @@ export function Everything() {
       <DialogButton onClick={() => sure('Turn everything off?', 'Vestigo stays installed and connected but shows and logs nothing.', () => setFeatures(api.setAll(false)))}>All off</DialogButton>
       <DialogButton onClick={() => sure('Back to how it came?', 'Every switch goes back to its first setting. Your server stays connected.', () => setFeatures(api.resetFeatures()))}>Defaults</DialogButton>
     </Focusable>
-    {([['page', 'Game pages'], ['library', 'Library'], ['play', 'While you play'], ['quick', 'Quick menu']] as const).map(([group, title]) => <div key={group}>
+    {([['page', 'Game pages'], ['library', 'Home and library'], ['play', 'While you play'], ['quick', 'Quick menu']] as const).map(([group, title]) => <div key={group}>
       <div style={{ margin: '22px 0 4px', fontSize: 18, fontWeight: 700 }}>{title}</div><Switches group={group} /></div>)}
   </>;
 }

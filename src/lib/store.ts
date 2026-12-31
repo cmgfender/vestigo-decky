@@ -36,7 +36,7 @@ export async function setFeatures(work: Promise<Answer<Features>>) {
 }
 
 // ---------- the status on each cover: asked for together, a screen of covers at a time ----------
-const statuses = new Map<number, Status | null>();
+const statuses = new Map<number, [Status, number] | null>();
 const wanted = new Map<number, Tile>();
 let asking: ReturnType<typeof setTimeout> | null = null;
 function ask(tile: Tile) {
@@ -52,7 +52,7 @@ function ask(tile: Tile) {
     } catch { /* asked again with the next change */ }
   }, 60);
 }
-export function useStatus(tile: Tile | null, on: boolean): Status | null {
+export function useStatus(tile: Tile | null, on: boolean): [Status, number] | null {
   const now = useSyncExternalStore(subscribe, () => (tile && on ? statuses.get(tile.appid) : null));
   const version = useLibrary();
   useEffect(() => { if (tile && on && !statuses.has(tile.appid)) ask(tile); }, [tile?.appid, on, version]);

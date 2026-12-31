@@ -1,6 +1,8 @@
 import { Component, type CSSProperties, type ReactNode } from 'react';
 import { GRADIENT, STATUS } from '../lib/words';
 import type { Status } from '../lib/api';
+import { portrait } from '../lib/art';
+import { coverApp } from '../lib/steam';
 
 /** Whatever goes wrong inside stays inside: Steam's own page is never taken down by ours. */
 export class Safe extends Component<{ children: ReactNode; name: string }, { failed: boolean }> {
@@ -31,9 +33,13 @@ export const StatusPill = ({ status }: { status: Status }) => (
 
 export const Muted = ({ children, style }: { children: ReactNode; style?: CSSProperties }) => <div style={{ color: '#a5adbd', fontSize: 13, lineHeight: 1.4, ...style }}>{children}</div>;
 
+/** A cover over whatever stands behind it: the one Vestigo has, then Steam's, then what is behind. */
+export const Picture = ({ url }: { url: string | null }) => (url && /^https?:/.test(url) ? <img src={url} alt="" loading="lazy" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
+  onError={(e) => { const app = coverApp(url), el = e.currentTarget; if (app && el.src !== portrait(app)) el.src = portrait(app); else el.style.display = 'none'; }} /> : null);
+
 export const Cover = ({ url, title, width = 40 }: { url: string | null; title: string; width?: number }) => (
   <div style={{ width, height: width * 1.5, borderRadius: 4, overflow: 'hidden', flex: 'none', background: 'linear-gradient(135deg,#2b3145,#1a1f2c)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#8c96ab', fontWeight: 700, fontSize: width / 2.4, position: 'relative' }}>
     <span aria-hidden="true">{title.trim().charAt(0).toUpperCase()}</span>
-    {url && /^https?:/.test(url) && <img src={url} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none'; }} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />}
+    <Picture url={url} />
   </div>
 );

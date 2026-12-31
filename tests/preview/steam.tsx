@@ -41,6 +41,15 @@ function GamePage({ id }: { id: number }) {
   return draw.renderFunc();
 }
 
+// Home: a route whose one child is a plain function that returns a memo, with the recent games inside
+const Recents = (_: { autoFocus: boolean; showBackground: boolean }) => <div className="recents"><img className="art" src={`${CDN}/1245620/library_hero.jpg`} /><div className="caps">{GAMES.slice(0, 6).map((g, i) => <img key={g[0]} className={i ? '' : 'first'} src={`${CDN}/${g[0]}/${i ? 'library_600x900' : 'header'}.jpg`} />)}</div></div>;
+const Home = memo(function Home() { return <div className="home">{[<Recents key="r" autoFocus showBackground />, <div key="t" className="tabs"><span className="on">What's New</span><span>Friends</span><span>Recommended</span></div>]}</div>; });
+function HomePage() {
+  const [route] = useState(() => { const r: any = { path: '/library/home', children: { ...(<Frame />) } }; w.patches.get('/library/home')?.(r); return r; });
+  return route.children;
+}
+const Frame = () => <Home />;
+
 function App() {
   const path = usePath(), modal = useModal(), toasts = useToasts();
   const [, more] = useState(0); useEffect(() => { w.redraw = () => more((n) => n + 1); }, []);
@@ -48,8 +57,8 @@ function App() {
   const Page = [...w.routes].find(([r]: any) => path === r || path.startsWith(`${r}/`))?.[1];
   const [, view] = path.split('?');
   return <>
-    <header><span>{Page ? '' : 'Library'}</span><time>9:41 PM</time></header>
-    <div id="stage">{game ? <GamePage key={game[1]} id={Number(game[1])} /> : Page ? <Page /> : <div className="grid">{GAMES.map((g) => <Tile key={g[0]} app={all.get(g[0])} context={{}} />)}</div>}</div>
+    <header><span>{Page || path === '/library/home' ? '' : 'Library'}</span><time>9:41 PM</time></header>
+    <div id="stage">{game ? <GamePage key={game[1]} id={Number(game[1])} /> : Page ? <Page /> : path.startsWith('/library/home') ? <HomePage key={String(w.patches.has('/library/home'))} /> : <div className="grid">{GAMES.map((g) => <Tile key={g[0]} app={all.get(g[0])} context={{}} />)}</div>}</div>
     {view?.startsWith('menu') && <div className="veil"><GameMenu overview={all.get(Number(view.slice(5)))} /></div>}
     {view === 'quick' && <aside><div className="rail">{w.plugin.icon}</div><div className="qam">{w.plugin.titleView}{w.plugin.content}</div></aside>}
     {modal && <div className="veil">{modal}</div>}

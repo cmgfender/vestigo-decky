@@ -95,7 +95,7 @@ class Real(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(p.client.get("/sessions")["total"], 2)
         g = await self.ok(p.game(3_000_000_001, "Celeste", False)); self.assertEqual((g["minutes"], len(g["sessions"])), (50, 2))
         self.assertEqual((await self.ok(p.change_game(g["id"], {"status": "beaten", "rating": 9})))["status"], "beaten")
-        self.assertEqual(await p.statuses([[3_000_000_001, "Celeste", False], [5, "None", False]]), {"3000000001": "beaten"})
+        self.assertEqual(await p.statuses([[3_000_000_001, "Celeste", False], [5, "None", False]]), {"3000000001": ["beaten", 50]})
 
     async def test_offline_then_home(self):
         s = self.server(); p = self.fresh(); await self.ok(p.connect(s.url, "", "")); await self.ok(p.set_feature("ask_first", False))

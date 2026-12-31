@@ -6,15 +6,16 @@ Your Vestigo library on your Steam Deck, or on any device with SteamOS and [Deck
 
 Each of these has its own switch, and works the moment you flip it.
 
-- **On every game's page:** your time on every platform, how far you are in the story, your last twelve months, achievements, status and rating, Steam reviews, ProtonDB rating and how many people are playing now. Full size or one slim line. Non-Steam games get the card too.
-- **A page for each game:** press the card for everything Vestigo knows: how and when you play it, its story with you, last achievements, last plays.
-- **On covers:** a small sign for playing, paused, beaten, 100% and dropped.
+- **On Steam's Home:** a row under your recent games. Carry on, your last seven days, what to play next, the milestone you are closest to, and something Vestigo noticed.
+- **On every game's page:** your time on every platform, how far you are in the story, your last twelve months, achievements, status and rating, Steam reviews, ProtonDB rating and how many people are playing now. A line below says what is close, such as a round number of hours or the easiest achievement left. It takes its colours from the game's picture. Full size or one slim line. Non-Steam games get the card too.
+- **A page for each game:** press the card for everything Vestigo knows: how and when you play it, its story with you, last achievements and the easiest ones left, its series, last plays.
+- **On covers:** a small sign for playing, paused, beaten, 100% and dropped, and your hours on every platform.
 - **In the game menu:** "Vestigo" opens the details, where you set the status and rating.
 - **While you play:** non-Steam games are logged to Vestigo. Time asleep or paused is left out. If the server is away, plays wait on the Deck and are sent later, once.
-- **After a game:** how long you played and your total. Vestigo then reads your Steam account, so its numbers are up to date.
+- **After a game:** how long you played and your total, or a cheer when you pass 10, 50, 100 hours and so on. Vestigo then reads your Steam account, so its numbers are up to date.
 - **Reminders:** for a break, and for a daily limit. Off until you turn them on.
-- **Quick menu:** the running game with a pause button, this week, what to play next, a timer and your last plays.
-- **Full screen:** stats, a year of days, suggestions by the time you have, every switch.
+- **Quick menu:** the running game with a pause button, this week, what to play next, something about how you play, a status to confirm with one press, a timer and your last plays.
+- **Full screen:** stats, year in review, trophies and milestones, insights, your games by status, your series, suggestions by the time you have, every switch.
 
 ## Install
 
@@ -26,7 +27,7 @@ With a password on the server, type it once: the plugin makes itself a key and d
 
 ## What leaves the device
 
-- Steam's own picture server gives the picture on a game's page.
+- Steam's own picture server gives the pictures and the colours taken from them.
 - Your server gets the plays you log and the changes you make.
 - protondb.com and Steam are asked about the game whose page you open, only while those two switches are on. They get its Steam number and nothing else.
 

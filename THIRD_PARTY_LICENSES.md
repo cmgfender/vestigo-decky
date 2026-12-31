@@ -34,7 +34,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-Where the card goes on a game's page (`src/patches/gamePage.tsx`) is adapted from Game Glance and HLTB for Deck:
+Where the card goes on a game's page (`src/patches/gamePage.tsx`) is adapted from Game Glance and HLTB for Deck, and the way into Steam's Home (`src/patches/home.tsx`) from Game Glance:
 
 ```
 MIT License

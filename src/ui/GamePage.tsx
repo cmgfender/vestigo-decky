@@ -4,14 +4,18 @@ import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 
 import { FaTrophy } from 'react-icons/fa';
 import { api, type Found, type Known, type Status, type Unlock } from '../lib/api';
 import { getState, useRead, useVestigo } from '../lib/store';
-import type { Tile } from '../lib/steam';
+import { hero } from '../lib/art';
+import { coverApp, type Tile } from '../lib/steam';
+import { useTint } from '../lib/tint';
+import { markAhead } from '../lib/tips';
 import { day, nth, platformColor, platformName, plural, STATUS, STATUS_ORDER, time, when } from '../lib/words';
-import { Cover, Muted, StatusPill } from './bits';
+import { Bar, Cover, Muted, StatusPill } from './bits';
 import { Bars } from './charts';
 import { useAbout, useGame } from './GameCard';
 import { standing } from './GameTiles';
 import { shownGame } from './open';
 import { cap, lastYear, Platforms, Ring, small, Stars, StoryTrack } from './parts';
+import { Said } from './Said';
 import { TIERS } from './tiers';
 
 const Head = ({ children }: { children: ReactNode }) => <div style={{ margin: '18px 0 6px', fontSize: 13, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: '#a5adbd' }}>{children}</div>;
@@ -19,11 +23,11 @@ const Row = ({ children }: { children: ReactNode }) => <Focusable flow-children=
 const button = { width: 'auto', minWidth: 0, padding: '8px 14px', fontSize: 14, flex: 'none' } as const;
 const say = (body: string) => { toaster.toast({ title: 'Vestigo', body }); };
 
-const card: CSSProperties = { background: 'rgba(255,255,255,.05)', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,.05)', borderRadius: 10, padding: '14px 16px', boxSizing: 'border-box', minWidth: 0 };
+const card: CSSProperties = { background: 'rgba(8,11,18,.42)', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,.07)', borderRadius: 10, padding: '14px 16px', boxSizing: 'border-box', minWidth: 0 };
 /** A block you can move to, so the page scrolls with the stick and the D-pad. */
-function Block({ title, side, wide, children }: { title: string; side?: ReactNode; wide?: boolean; children: ReactNode }) {
+function Block({ title, side, wide, children }: { title: string; side?: ReactNode; wide?: boolean | 3; children: ReactNode }) {
   const [on, set] = useState(false);
-  return <Focusable onActivate={() => {}} noFocusRing onFocus={() => set(true)} onBlur={() => set(false)} style={{ ...card, gridColumn: wide ? 'span 2' : undefined, ...(on ? { boxShadow: 'inset 0 0 0 2px rgba(255,255,255,.75)' } : {}) }}>
+  return <Focusable onActivate={() => {}} noFocusRing onFocus={() => set(true)} onBlur={() => set(false)} style={{ ...card, gridColumn: wide ? `span ${wide === 3 ? 3 : 2}` : undefined, ...(on ? { boxShadow: 'inset 0 0 0 2px rgba(255,255,255,.75)' } : {}) }}>
     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}><span style={cap}>{title}</span>{side && <span style={small}>{side}</span>}</div>{children}
   </Focusable>;
 }
@@ -43,14 +47,15 @@ function Page({ tile }: { tile: Tile }) {
   const about = useAbout(tile, !!f?.page_proton, !!f?.page_players);
   const writes = !!state?.server?.writes;
   const g = game?.matched ? game : null;
-  const art = tile.steam ? tile.appid : /\/apps\/(\d+)\//.exec(g?.cover_url ?? '')?.[1];
+  const art = tile.steam ? tile.appid : coverApp(g?.cover_url);
+  const tint = useTint(art, !!f?.page_tint);
   const tier = about?.proton && (TIERS[about.proton.tier] ?? { label: about.proton.tier, color: '#fff' });
   const genres = (g?.genres ?? []).map((x) => (typeof x === 'string' ? x : x.name)).join(', ');
 
-  return <div style={{ marginTop: 40, height: 'calc(100% - 80px)', overflowY: 'auto', scrollbarWidth: 'none', background: '#0e131b', color: '#fff' }}>
-    <div style={{ position: 'relative', height: 210, overflow: 'hidden', background: 'linear-gradient(120deg,#3a2d78,#12303f)' }}>
-      {art && <img src={`https://cdn.cloudflare.steamstatic.com/steam/apps/${art}/library_hero.jpg`} alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: '50% 30%' }} />}
-      <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(14,19,27,.1), rgba(14,19,27,.55) 55%, #0e131b)' }} />
+  return <div style={{ marginTop: 40, height: 'calc(100% - 80px)', overflowY: 'auto', scrollbarWidth: 'none', background: `linear-gradient(180deg, ${tint.mid} 0, ${tint.deep} 420px, #0c1018 1100px)`, color: '#fff' }}>
+    <div style={{ position: 'relative', height: 250, overflow: 'hidden' }}>
+      {art && <img src={hero(art)} alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: '50% 30%', maskImage: 'linear-gradient(#000 45%, transparent)', WebkitMaskImage: 'linear-gradient(#000 45%, transparent)' }} />}
+      <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, transparent 25%, rgba(8,11,18,.4) 70%, transparent)' }} />
       <div style={{ position: 'absolute', left: 32, right: 32, bottom: 12 }}>
         <div style={{ fontSize: 34, fontWeight: 800, lineHeight: 1.15, textShadow: '0 2px 12px rgba(0,0,0,.7)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{g ? g.title : tile.name}</div>
         <div style={{ display: 'flex', gap: 8, marginTop: 8, alignItems: 'center', flexWrap: 'wrap', maxHeight: 28, overflow: 'hidden' }}>
@@ -75,10 +80,10 @@ function Page({ tile }: { tile: Tile }) {
         {g && <Details g={g} />}
         {g && <div style={{ marginTop: 16 }}><Row>
           {writes && <DialogButton style={button} onClick={async () => { const r = await api.timer('start', { game_id: g.id }); say(r.ok ? `The timer runs for ${g.title}.` : r.error); }}>Start a timer</DialogButton>}
-          <DialogButton style={button} onClick={() => setChoosing(true)}>This is another game</DialogButton>
+          {tile.appid > 0 && <DialogButton style={button} onClick={() => setChoosing(true)}>This is another game</DialogButton>}
           <DialogButton style={button} onClick={() => Navigation.NavigateToExternalWeb(`${state!.server!.url}/game/${g.id}`)}>Open in Vestigo</DialogButton>
         </Row></div>}
-        {!tile.steam && f?.log_other && state?.server && <Logging tile={tile} />}
+        {!tile.steam && tile.appid > 0 && f?.log_other && state?.server && <Logging tile={tile} />}
       </>}
     </div>
   </div>;
@@ -87,13 +92,15 @@ function Page({ tile }: { tile: Tile }) {
 const WEEK = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 function Details({ g }: { g: Known }) {
-  const unlocks = useRead<{ last: Unlock[]; rarest: Unlock | null }>(() => (g.achievements?.unlocked ? api.unlocks(g.id) : Promise.resolve({ ok: true, data: { last: [], rarest: null } })), [g.id, g.achievements?.unlocked]).data;
+  const unlocks = useRead<{ last: Unlock[]; easiest: Unlock[]; rarest: Unlock | null }>(() => (g.achievements?.total ? api.unlocks(g.id) : Promise.resolve({ ok: true, data: { last: [], easiest: [], rarest: null } })), [g.id, g.achievements?.unlocked]).data;
   const s = standing(g), sum = g.summary, span = g.story?.span, rank = g.story?.standing;
   const year = g.history?.length ? lastYear(g.history) : [];
   const week = g.weekday?.some(Boolean) ? g.weekday : null;
+  const mark = markAhead(g.minutes);
+  const extras = [unlocks?.last.length, unlocks?.easiest.length, g.series && g.series.mainline.total > 1, mark].filter(Boolean).length;
   const best = week ? week.indexOf(Math.max(...week)) : -1;
   const chapters = (g.story?.chapters ?? []).filter((c) => c.id !== 'left' && c.id !== 'played');
-  return <Focusable style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12, marginTop: 14 }}>
+  return <Focusable style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12, marginTop: 14, gridAutoFlow: 'dense' }}>
     <Block title="Your time" side={g.last_played_at ? `last played ${when(g.last_played_at).replace(/^[TY]/, (c) => c.toLowerCase())}` : undefined}>
       <div style={{ fontSize: 36, fontWeight: 800, lineHeight: '42px', marginBottom: 8 }}>{g.minutes ? time(g.minutes) : 'Not played'}</div>
       <Platforms copies={g.copies ?? []} height={8} />
@@ -114,11 +121,18 @@ function Details({ g }: { g: Known }) {
     {!!sum?.sessions && <Block title="How you play it"><div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
       <Number value={sum.sessions.toLocaleString()} note="sessions" /><Number value={time(sum.avg_session_minutes)} note="usual session" /><Number value={time(sum.longest_session_minutes)} note="longest session" />
       {span && <Number value={day(span.first_day, span.first_estimated ? 'month' : 'day')} note={span.first_estimated ? 'started around' : 'first played'} />}</div></Block>}
-    {!!chapters.length && <Block title="Your story with it" wide={!!sum?.sessions}>{chapters.map((c) => <div key={c.id} style={{ fontSize: 14, lineHeight: '21px', marginBottom: 5, color: '#d5dae4' }}>{c.parts.map((x, i) => typeof x === 'string' ? x : 'b' in x ? <b key={i} style={{ color: '#fff' }}>{x.b}</b> : <b key={i} style={{ color: '#fff' }}>{day(x.d, x.p)}</b>)}</div>)}</Block>}
+    {!!chapters.length && <Block title="Your story with it" wide={!!sum?.sessions}>{chapters.map((c) => <div key={c.id} style={{ fontSize: 14, lineHeight: '21px', marginBottom: 5, color: '#d5dae4' }}><Said parts={c.parts} /></div>)}</Block>}
     {!!unlocks?.last.length && <Block title="Last achievements">{unlocks.last.map((u, i) => <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '4px 0' }}>
       <div style={{ width: 30, height: 30, borderRadius: 6, background: '#322a63', overflow: 'hidden', flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fbbf24' }}>{u.icon && /^https:/.test(u.icon) ? <img src={u.icon} alt="" style={{ width: '100%', height: '100%' }} /> : <FaTrophy size={13} />}</div>
       <div style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{u.name}</div><span style={small}>{when(u.at)}</span></div>)}</Block>}
-    {!!g.sessions?.length && <Block title="Last plays" wide>{g.sessions.map((p, i) => { const most = Math.max(...g.sessions!.map((x) => x.minutes)); return <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '5px 0', fontSize: 14 }}>
+    {!!unlocks?.easiest.length && <Block title="Easiest ones left">{unlocks.easiest.map((u, i) => <div key={i} style={{ padding: '4px 0' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 14, fontWeight: 600, marginBottom: 4 }}><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{u.name}</span><span style={small}>{`${Math.round(u.rarity ?? 0)}%`}</span></div><Bar percent={u.rarity ?? 0} height={4} /></div>)}</Block>}
+    {g.series && g.series.mainline.total > 1 && <Block title="The series" side={g.series.name}>
+      <div style={{ fontSize: 20, fontWeight: 700, marginBottom: 8 }}>{`${g.series.mainline.played} of ${g.series.mainline.total} main games`}</div><Bar percent={(g.series.mainline.played / g.series.mainline.total) * 100} height={7} />
+      {g.series.prev && <div style={{ ...small, marginTop: 9 }}>{`Before it: ${g.series.prev.title}${g.series.prev.year ? ` (${g.series.prev.year})` : ''}`}</div>}
+      {g.series.next && <div style={{ ...small, marginTop: 4 }}>{`After it: ${g.series.next.title}${g.series.next.year ? ` (${g.series.next.year})` : ''}`}</div>}</Block>}
+    {mark && <Block title="Next round number"><div style={{ fontSize: 20, fontWeight: 700, marginBottom: 8 }}>{`${mark.hours} hours`}</div><Bar percent={(g.minutes / (mark.hours * 60)) * 100} height={7} /><div style={{ ...small, marginTop: 9 }}>{`${time(mark.left)} to go`}</div></Block>}
+    {!!g.sessions?.length && <Block title="Last plays" wide={extras % 3 ? true : 3}>{g.sessions.map((p, i) => { const most = Math.max(...g.sessions!.map((x) => x.minutes)); return <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '5px 0', fontSize: 14 }}>
       <span style={{ width: 92, flex: 'none' }}>{when(p.at)}</span><span style={{ ...small, width: 84, flex: 'none' }}>{platformName(p.platform)}</span>
       <div style={{ flex: 1 }}><div style={{ width: `${Math.max(2, (p.minutes / most) * 100)}%`, height: 8, borderRadius: 4, background: platformColor(p.platform) }} /></div><span style={{ width: 64, textAlign: 'right', fontWeight: 700 }}>{time(p.minutes)}</span></div>; })}</Block>}
   </Focusable>;
